@@ -1,0 +1,123 @@
+# AgentAudit
+
+> **See what your AI agents do. Understand why. Stop them when they shouldn't.**
+
+AgentAudit is an observability, governance, and runtime audit platform designed for autonomous AI agents and multi-agent systems.
+
+---
+
+## Tech Stack
+
+- **Framework**: [Next.js 15](https://nextjs.org/) (App Router, React 19)
+- **Language**: [TypeScript](https://www.typescriptlang.org/) (Strict Mode)
+- **Styling**: [Tailwind CSS](https://tailwindcss.com/)
+- **UI Components**: [shadcn/ui](https://ui.shadcn.com/) (Neutral theme, dark mode by default)
+- **Database & ORM**: [Drizzle ORM](https://orm.drizzle.team/) + drizzle-kit with [@neondatabase/serverless](https://neon.tech/) driver
+- **Code Quality**: ESLint + Prettier
+
+---
+
+## Project Structure
+
+```
+├── examples/
+│   └── demo-agent/         # Example agent integrations
+├── packages/
+│   └── sdk/                # AgentAudit client SDK
+├── src/
+│   ├── app/                # Next.js App Router pages and layouts
+│   │   ├── dashboard/      # Placeholder dashboard (Runs, Incidents, Approvals, Costs, Settings)
+│   │   ├── globals.css     # Tailwind and theme design tokens
+│   │   ├── layout.tsx      # Root layout
+│   │   └── page.tsx        # Landing page
+│   ├── components/         # Shared UI components
+│   │   ├── ui/             # shadcn/ui components (Button, etc.)
+│   │   └── sidebar.tsx     # Dashboard sidebar navigation
+│   ├── db/                 # Drizzle database client and schema
+│   │   ├── index.ts        # Neon serverless Drizzle client
+│   │   └── schema.ts       # Database schema definitions
+│   └── lib/                # Shared utilities
+├── drizzle.config.ts       # Drizzle Kit configuration
+├── .env.example            # Environment variables template
+├── .env.local              # Local environment configuration
+└── package.json
+```
+
+---
+
+## Getting Started
+
+### 1. Prerequisites
+
+- Node.js 18.17+ or 20+ (tested on Node.js 23)
+- npm, pnpm, or yarn
+- Neon PostgreSQL database instance (or any compatible serverless Postgres)
+
+### 2. Installation
+
+Clone the repository and install dependencies:
+
+```bash
+git clone https://github.com/Subha1818/AgentAudit.git
+cd AgentAudit
+npm install
+```
+
+### 3. Environment Configuration
+
+Copy the example environment file and provide your credentials:
+
+```bash
+cp .env.example .env.local
+```
+
+Required environment variables:
+
+- `DATABASE_URL`: Connection string for your Neon serverless database
+- `AUTH_SECRET`: Secret key for authentication session signing
+- `AUTH_GOOGLE_ID`: Google OAuth client ID (for upcoming auth)
+- `AUTH_GOOGLE_SECRET`: Google OAuth client secret (for upcoming auth)
+
+### 4. Running the Development Server
+
+Start the Next.js development server:
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+- Landing page: [http://localhost:3000/](http://localhost:3000/)
+- Dashboard: [http://localhost:3000/dashboard](http://localhost:3000/dashboard)
+  - Runs: `/dashboard/runs`
+  - Incidents: `/dashboard/incidents`
+  - Approvals: `/dashboard/approvals`
+  - Costs: `/dashboard/costs`
+  - Settings: `/dashboard/settings`
+
+### 5. Database Commands (Drizzle)
+
+- Generate migrations:
+  ```bash
+  npm run db:generate
+  ```
+- Push schema directly to database:
+  ```bash
+  npm run db:push
+  ```
+- Open Drizzle Studio:
+  ```bash
+  npm run db:studio
+  ```
+
+### 6. Linting & Formatting
+
+- Lint check:
+  ```bash
+  npm run lint
+  ```
+- Format code with Prettier:
+  ```bash
+  npm run format
+  ```
