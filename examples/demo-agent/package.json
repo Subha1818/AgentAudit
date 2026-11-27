@@ -1,0 +1,19 @@
+{
+  "name": "demo-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@agentaudit/sdk": "*",
+    "dotenv": "^16.4.7",
+    "openai": "^4.96.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.4",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}

@@ -106,6 +106,8 @@ export default async function RunsPage() {
                   const statusClass =
                     STATUS_STYLES[run.status] ??
                     "border-neutral-800 bg-neutral-900 text-neutral-300";
+                  const mode = (run.metadata as { mode?: unknown } | null)
+                    ?.mode;
 
                   return (
                     <tr
@@ -117,8 +119,20 @@ export default async function RunsPage() {
                           href={`/dashboard/runs/${run.id}`}
                           className="block"
                         >
-                          <div className="font-medium text-foreground group-hover:underline">
-                            {run.agentName}
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-foreground group-hover:underline">
+                              {run.agentName}
+                            </span>
+                            {mode === "scripted" && (
+                              <span className="inline-flex items-center rounded border border-amber-800/70 bg-amber-950/60 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                                scripted
+                              </span>
+                            )}
+                            {mode === "live" && (
+                              <span className="inline-flex items-center rounded border border-emerald-800/70 bg-emerald-950/60 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                                live
+                              </span>
+                            )}
                           </div>
                           <div className="font-mono text-xs text-muted-foreground">
                             {run.id}

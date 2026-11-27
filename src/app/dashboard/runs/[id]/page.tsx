@@ -78,6 +78,7 @@ export default async function RunDetailPage({
   const runStatusStyle =
     RUN_STATUS_STYLES[run.status] ??
     "border-neutral-800 bg-neutral-900 text-neutral-300";
+  const mode = (run.metadata as { mode?: unknown } | null)?.mode;
 
   return (
     <div className="space-y-6">
@@ -92,7 +93,7 @@ export default async function RunDetailPage({
 
         <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <h1 className="text-2xl font-bold tracking-tight text-foreground">
                 {run.agentName}
               </h1>
@@ -101,6 +102,16 @@ export default async function RunDetailPage({
               >
                 {run.status}
               </span>
+              {mode === "scripted" && (
+                <span className="inline-flex items-center rounded-full border border-amber-800/70 bg-amber-950/60 px-2.5 py-0.5 text-xs font-medium text-amber-300">
+                  scripted
+                </span>
+              )}
+              {mode === "live" && (
+                <span className="inline-flex items-center rounded-full border border-emerald-800/70 bg-emerald-950/60 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
+                  live
+                </span>
+              )}
             </div>
             <p className="mt-1 font-mono text-xs text-muted-foreground">
               {run.id}
