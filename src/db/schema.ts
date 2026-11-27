@@ -8,6 +8,7 @@ import {
   jsonb,
   primaryKey,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { AdapterAccountType } from "next-auth/adapters";
 
@@ -142,6 +143,8 @@ export const events = pgTable(
       ],
     }).notNull(),
     name: text("name").notNull(),
+    model: text("model"),
+    clientEventId: text("client_event_id"),
     input: jsonb("input"),
     output: jsonb("output"),
     durationMs: integer("duration_ms"),
@@ -151,7 +154,13 @@ export const events = pgTable(
     riskScore: integer("risk_score").default(0).notNull(),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
   },
-  (table) => [index("events_run_created_idx").on(table.runId, table.createdAt)]
+  (table) => [
+    index("events_run_created_idx").on(table.runId, table.createdAt),
+    uniqueIndex("events_run_client_event_idx").on(
+      table.runId,
+      table.clientEventId
+    ),
+  ]
 );
 
 export const incidents = pgTable(
