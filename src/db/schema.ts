@@ -1,4 +1,202 @@
-// Database schema definition
-// Tables will be defined here (e.g. users, agent_runs, incidents, approvals, logs)
+import {
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+  integer,
+  numeric,
+  jsonb,
+  primaryKey,
+  index,
+} from "drizzle-orm/pg-core";
+import type { AdapterAccountType } from "next-auth/adapters";
 
-export {};
+// ==========================================
+// Auth.js v5 Tables
+// ==========================================
+
+export const users = pgTable("user", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text("name"),
+  email: text("email").unique(),
+  emailVerified: timestamp("emailVerified", { mode: "date" }),
+  image: text("image"),
+});
+
+export const accounts = pgTable(
+  "account",
+  {
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").$type<AdapterAccountType>().notNull(),
+    provider: text("provider").notNull(),
+    providerAccountId: text("providerAccountId").notNull(),
+    refresh_token: text("refresh_token"),
+    access_token: text("access_token"),
+    expires_at: integer("expires_at"),
+    token_type: text("token_type"),
+    scope: text("scope"),
+    id_token: text("id_token"),
+    session_state: text("session_state"),
+  },
+  (account) => [
+    primaryKey({
+      columns: [account.provider, account.providerAccountId],
+    }),
+  ]
+);
+
+export const sessions = pgTable("session", {
+  sessionToken: text("sessionToken").primaryKey(),
+  userId: text("userId")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expires: timestamp("expires", { mode: "date" }).notNull(),
+});
+
+export const verificationTokens = pgTable(
+  "verificationToken",
+  {
+    identifier: text("identifier").notNull(),
+    token: text("token").notNull(),
+    expires: timestamp("expires", { mode: "date" }).notNull(),
+  },
+  (verificationToken) => [
+    primaryKey({
+      columns: [verificationToken.identifier, verificationToken.token],
+    }),
+  ]
+);
+
+// ==========================================
+// AgentAudit Application Tables
+// ==========================================
+
+export const projects = pgTable("projects", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ownerId: text("owner_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+});
+
+export const apiKeys = pgTable("api_keys", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  keyHash: text("key_hash").notNull().unique(),
+  keyPrefix: text("key_prefix").notNull(),
+  lastUsedAt: timestamp("last_used_at", { mode: "date" }),
+  revokedAt: timestamp("revoked_at", { mode: "date" }),
+  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+});
+
+export const runs = pgTable(
+  "runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    agentName: text("agent_name").notNull(),
+    status: text("status", {
+      enum: ["running", "success", "failed", "blocked", "killed"],
+    })
+      .notNull()
+      .default("running"),
+    startedAt: timestamp("started_at", { mode: "date" }).defaultNow().notNull(),
+    endedAt: timestamp("ended_at", { mode: "date" }),
+    totalTokens: integer("total_tokens").default(0).notNull(),
+    totalCostUsd: numeric("total_cost_usd", { precision: 12, scale: 6 })
+      .default("0")
+      .notNull(),
+    metadata: jsonb("metadata"),
+  },
+  (table) => [index("runs_project_started_idx").on(table.projectId, table.startedAt)]
+);
+
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    type: text("type", {
+      enum: [
+        "run_start",
+        "run_end",
+        "llm_call",
+        "tool_call",
+        "error",
+        "approval_request",
+      ],
+    }).notNull(),
+    name: text("name").notNull(),
+    input: jsonb("input"),
+    output: jsonb("output"),
+    durationMs: integer("duration_ms"),
+    tokensIn: integer("tokens_in"),
+    tokensOut: integer("tokens_out"),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6 }),
+    riskScore: integer("risk_score").default(0).notNull(),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => [index("events_run_created_idx").on(table.runId, table.createdAt)]
+);
+
+export const incidents = pgTable(
+  "incidents",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    severity: text("severity", {
+      enum: ["low", "medium", "high", "critical"],
+    }).notNull(),
+    title: text("title").notNull(),
+    details: jsonb("details"),
+    status: text("status", { enum: ["open", "resolved"] })
+      .notNull()
+      .default("open"),
+    aiSummary: text("ai_summary"),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => [index("incidents_project_status_idx").on(table.projectId, table.status)]
+);
+
+export const approvals = pgTable("approvals", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  runId: uuid("run_id")
+    .notNull()
+    .references(() => runs.id, { onDelete: "cascade" }),
+  toolName: text("tool_name").notNull(),
+  toolInput: jsonb("tool_input"),
+  status: text("status", {
+    enum: ["pending", "approved", "denied", "expired"],
+  })
+    .notNull()
+    .default("pending"),
+  decidedBy: text("decided_by").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+  decidedAt: timestamp("decided_at", { mode: "date" }),
+});

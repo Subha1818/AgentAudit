@@ -10,8 +10,10 @@ import {
   Settings,
   Shield,
   LayoutDashboard,
+  LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { signOutUser } from "@/lib/auth-actions";
 
 const navigation = [
   { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
@@ -22,8 +24,19 @@ const navigation = [
   { name: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 
-export function Sidebar() {
+interface SidebarProps {
+  user: {
+    name?: string | null;
+    email?: string | null;
+    image?: string | null;
+  };
+}
+
+export function Sidebar({ user }: SidebarProps) {
   const pathname = usePathname();
+  const initials = (user.name || user.email || "U")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col border-r border-border bg-card/60 backdrop-blur">
@@ -32,7 +45,10 @@ export function Sidebar() {
         <div className="flex h-8 w-8 items-center justify-center rounded-md border border-neutral-700 bg-neutral-900">
           <Shield className="h-4 w-4 text-neutral-100" />
         </div>
-        <Link href="/" className="text-lg font-bold text-neutral-100 hover:opacity-80">
+        <Link
+          href="/"
+          className="text-lg font-bold text-neutral-100 hover:opacity-80"
+        >
           AgentAudit
         </Link>
       </div>
@@ -40,11 +56,13 @@ export function Sidebar() {
       {/* Navigation */}
       <div className="flex-1 space-y-1 px-3 py-6">
         <div className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Monitoring & Governance
+          Monitoring &amp; Governance
         </div>
         {navigation.map((item) => {
           const isActive =
-            item.href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(item.href);
+            item.href === "/dashboard"
+              ? pathname === "/dashboard"
+              : pathname.startsWith(item.href);
           const Icon = item.icon;
 
           return (
@@ -65,15 +83,41 @@ export function Sidebar() {
         })}
       </div>
 
-      {/* Footer Info */}
-      <div className="border-t border-border p-4">
-        <div className="rounded-lg border border-neutral-800 bg-neutral-900/60 p-3">
-          <p className="text-xs font-medium text-neutral-300">Environment</p>
-          <div className="mt-1 flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            <span className="text-xs text-neutral-400">Production Guard Active</span>
+      {/* User Profile & Sign Out */}
+      <div className="border-t border-border p-4 space-y-3">
+        <div className="flex items-center gap-3">
+          {user.image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={user.image}
+              alt={user.name || "User avatar"}
+              className="h-8 w-8 rounded-full border border-neutral-700 object-cover"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <div className="flex h-8 w-8 items-center justify-center rounded-full border border-neutral-700 bg-neutral-800 text-xs font-medium text-neutral-200">
+              {initials}
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-foreground">
+              {user.name || "User"}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              {user.email || ""}
+            </p>
           </div>
         </div>
+
+        <form action={signOutUser}>
+          <button
+            type="submit"
+            className="flex w-full items-center gap-2 rounded-md border border-neutral-800 bg-neutral-900/60 px-3 py-1.5 text-xs font-medium text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-neutral-100"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Sign out</span>
+          </button>
+        </form>
       </div>
     </aside>
   );
