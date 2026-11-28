@@ -1,4 +1,20 @@
 import { z } from "zod";
+import type { OutcomeFacts } from "./facts";
+
+export const outcomeFactsSchema = z.object({
+  runStatus: z.string(),
+  blockedCalls: z.array(
+    z.object({ step: z.number(), tool: z.string(), reason: z.string() })
+  ),
+  deniedApprovals: z.array(z.object({ step: z.number(), tool: z.string() })),
+  approvedSensitiveCalls: z.array(
+    z.object({ step: z.number(), tool: z.string() })
+  ),
+  executedOutboundCalls: z.array(
+    z.object({ step: z.number(), tool: z.string() })
+  ),
+  dataLeftSystem: z.boolean(),
+});
 
 export const investigationAnalysisSchema = z.object({
   summary: z.string().min(1).max(400),
@@ -8,9 +24,12 @@ export const investigationAnalysisSchema = z.object({
   recommendedActions: z.array(z.string().min(1)).min(2).max(5),
   citedSteps: z.array(z.number().int()),
   confidence: z.enum(["low", "medium", "high"]),
+  facts: outcomeFactsSchema.optional(),
 });
 
-export type InvestigationAnalysis = z.infer<typeof investigationAnalysisSchema>;
+export type InvestigationAnalysis = z.infer<typeof investigationAnalysisSchema> & {
+  facts?: OutcomeFacts;
+};
 
 export function stripMarkdownFences(raw: string): string {
   const trimmed = raw.trim();

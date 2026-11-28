@@ -92,7 +92,7 @@ Example using Gemini as primary or fallback:
 ```env
 INVESTIGATOR_FALLBACK_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 INVESTIGATOR_FALLBACK_API_KEY=your-gemini-api-key
-INVESTIGATOR_FALLBACK_MODEL=gemini-2.5-flash
+INVESTIGATOR_FALLBACK_MODEL=gemini-3.8-flash
 ```
 
 ### 4. Running the Development Server

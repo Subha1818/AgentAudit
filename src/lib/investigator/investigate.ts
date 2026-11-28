@@ -1,12 +1,14 @@
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { events, incidents, runs } from "@/db/schema";
+import { approvals, events, incidents, runs } from "@/db/schema";
 import { chatJson, LlmUnavailableError, type ChatMessage } from "@/lib/llm/client";
+import { computeOutcomeFacts } from "./facts";
 import { deterministicAnalysis } from "./fallback";
-import { buildInvestigationPrompt } from "./prompt";
+import { buildInvestigationPrompt, formatVerifiedFactsBlock } from "./prompt";
 import { parseInvestigationJson, type InvestigationAnalysis } from "./schema";
 
 const RATE_LIMIT_MS = 20_000;
+const FALSE_EXFIL_REGEX = /\b(exfiltrated|leaked|was sent|has been sent|stolen)\b/i;
 
 export interface InvestigateResult {
   analysis: InvestigationAnalysis;
@@ -39,6 +41,14 @@ function extractDescription(details: unknown): string | null {
   return null;
 }
 
+function hasForbiddenExfilClaims(analysis: InvestigationAnalysis): boolean {
+  return (
+    FALSE_EXFIL_REGEX.test(analysis.summary) ||
+    analysis.whatHappened.some((item) => FALSE_EXFIL_REGEX.test(item)) ||
+    FALSE_EXFIL_REGEX.test(analysis.whyItMatters)
+  );
+}
+
 export async function investigateIncident(
   incidentId: string,
   projectId: string
@@ -67,7 +77,7 @@ export async function investigateIncident(
     };
   }
 
-  const [[run], runEvents] = await Promise.all([
+  const [[run], runEvents, runApprovals] = await Promise.all([
     db
       .select()
       .from(runs)
@@ -78,14 +88,40 @@ export async function investigateIncident(
       .from(events)
       .where(eq(events.runId, incident.runId))
       .orderBy(asc(events.createdAt), asc(events.id)),
+    db
+      .select()
+      .from(approvals)
+      .where(eq(approvals.runId, incident.runId))
+      .orderBy(asc(approvals.createdAt)),
   ]);
+
+  const mappedEvents = runEvents.map((e) => ({
+    id: e.id,
+    type: e.type,
+    name: e.name,
+    clientEventId: e.clientEventId,
+    durationMs: e.durationMs,
+    input: e.input,
+    output: e.output,
+  }));
+
+  const mappedApprovals = runApprovals.map((a) => ({
+    id: a.id,
+    toolName: a.toolName,
+    status: a.status,
+    reason: a.reason,
+    clientCallId: a.clientCallId,
+  }));
+
+  const description = extractDescription(incident.details);
+  const facts = computeOutcomeFacts(run, mappedEvents, mappedApprovals);
 
   const { system, user } = buildInvestigationPrompt(
     {
       type: incident.type,
       severity: incident.severity,
       title: incident.title,
-      description: extractDescription(incident.details),
+      description,
       evidence: incident.evidence,
     },
     {
@@ -94,26 +130,23 @@ export async function investigateIncident(
       goal: extractGoal(run?.metadata),
       status: run?.status ?? null,
     },
-    runEvents.map((e) => ({
-      id: e.id,
-      type: e.type,
-      name: e.name,
-      durationMs: e.durationMs,
-      input: e.input,
-      output: e.output,
-    }))
+    mappedEvents,
+    mappedApprovals,
+    facts
   );
 
   let analysis: InvestigationAnalysis | null = null;
   let usedModel = "rules-engine (fallback)";
+  let isRulesEngineFallback = false;
 
   try {
     const first = await chatJson({ system, user, maxTokens: 1024 });
+    let lastRawText = first.text;
+
     try {
       analysis = parseInvestigationJson(first.text, runEvents.length);
       usedModel = first.model;
     } catch {
-      // Retry once with repair prompt
       const repairMessages: ChatMessage[] = [
         { role: "system", content: system },
         { role: "user", content: user },
@@ -130,11 +163,69 @@ export async function investigateIncident(
         messages: repairMessages,
         maxTokens: 1024,
       });
+      lastRawText = second.text;
       try {
         analysis = parseInvestigationJson(second.text, runEvents.length);
         usedModel = second.model;
       } catch {
         analysis = null;
+      }
+    }
+
+    // Post-validation: prevent false exfiltration claims when dataLeftSystem === false
+    if (analysis && !facts.dataLeftSystem && hasForbiddenExfilClaims(analysis)) {
+      const correctionPrompt = [
+        "CORRECTION REQUIRED: Your previous analysis claimed data was exfiltrated, leaked, sent, or stolen, which contradicts the VERIFIED FACTS.",
+        formatVerifiedFactsBlock(facts, description),
+        "A blocked, denied, or expired call did NOT execute. Rewrite summary, whatHappened, and whyItMatters to state that it was only ATTEMPTED and was blocked/denied before execution. Return ONLY valid JSON.",
+      ].join("\n\n");
+
+      let corrected: InvestigationAnalysis | null = null;
+      try {
+        const retryRes = await chatJson({
+          system,
+          user,
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user },
+            { role: "assistant", content: lastRawText },
+            { role: "user", content: correctionPrompt },
+          ],
+          maxTokens: 1024,
+        });
+        const parsedRetry = parseInvestigationJson(
+          retryRes.text,
+          runEvents.length
+        );
+        usedModel = retryRes.model;
+        if (!hasForbiddenExfilClaims(parsedRetry)) {
+          corrected = parsedRetry;
+        }
+      } catch {
+        corrected = null;
+      }
+
+      if (corrected) {
+        analysis = corrected;
+      } else {
+        const fb = deterministicAnalysis(
+          {
+            type: incident.type,
+            severity: incident.severity,
+            title: incident.title,
+            details: incident.details,
+            evidence: incident.evidence,
+          },
+          mappedEvents,
+          facts
+        );
+        analysis = {
+          ...analysis,
+          summary: fb.analysis.summary,
+          whatHappened: fb.analysis.whatHappened,
+          whyItMatters: fb.analysis.whyItMatters,
+        };
+        usedModel = `${usedModel} (corrected)`;
       }
     }
   } catch (err) {
@@ -153,16 +244,20 @@ export async function investigateIncident(
         details: incident.details,
         evidence: incident.evidence,
       },
-      runEvents.map((e) => ({
-        id: e.id,
-        type: e.type,
-        name: e.name,
-        input: e.input,
-      }))
+      mappedEvents,
+      facts
     );
     analysis = fb.analysis;
     usedModel = "rules-engine (fallback)";
+    isRulesEngineFallback = true;
   }
+
+  // Cap confidence at 'medium' for any LLM-generated analysis; 'high' is only for rules-engine
+  if (!isRulesEngineFallback && analysis.confidence === "high") {
+    analysis.confidence = "medium";
+  }
+
+  analysis.facts = facts;
 
   const generatedAt = new Date();
   const oneLineSummary = analysis.summary.replace(/\s+/g, " ").trim();

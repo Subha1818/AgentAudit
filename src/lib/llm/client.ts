@@ -15,6 +15,7 @@ export interface ChatJsonResult {
   model: string;
   provider: string;
   fallbackReason?: string;
+  attempts?: string[];
 }
 
 export class LlmUnavailableError extends Error {
@@ -32,9 +33,50 @@ interface ProviderConfig {
   apiKey: string;
   model: string;
   providerHost: string;
+  timeoutMs: number;
+  maxRetries: number;
 }
 
-const REQUEST_TIMEOUT_MS = 60_000;
+const PRIMARY_TIMEOUT_MS = 25_000;
+const FALLBACK_TIMEOUT_MS = 60_000;
+const PRIMARY_MAX_RETRIES = 2;
+const RETRYABLE_STATUSES = new Set([429, 500, 503, 504]);
+const NON_RETRYABLE_STATUSES = new Set([400, 401, 403, 404]);
+
+class NonRetryableHttpError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NonRetryableHttpError";
+  }
+}
+
+class RetryableHttpError extends Error {
+  public readonly retryAfterMs?: number;
+
+  constructor(message: string, retryAfterMs?: number) {
+    super(message);
+    this.name = "RetryableHttpError";
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseRetryAfterMs(headerVal: string | null): number | undefined {
+  if (!headerVal) return undefined;
+  const trimmed = headerVal.trim();
+  const seconds = Number(trimmed);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(seconds * 1000, 10_000);
+  }
+  const dateMs = Date.parse(trimmed);
+  if (!Number.isNaN(dateMs)) {
+    return Math.min(Math.max(0, dateMs - Date.now()), 10_000);
+  }
+  return undefined;
+}
 
 function extractHost(baseUrl: string): string {
   try {
@@ -58,6 +100,8 @@ function getPrimaryConfig(): ProviderConfig | null {
     apiKey,
     model,
     providerHost: extractHost(baseUrl),
+    timeoutMs: PRIMARY_TIMEOUT_MS,
+    maxRetries: PRIMARY_MAX_RETRIES,
   };
 }
 
@@ -73,6 +117,8 @@ function getFallbackConfig(): ProviderConfig | null {
     apiKey,
     model,
     providerHost: extractHost(baseUrl),
+    timeoutMs: FALLBACK_TIMEOUT_MS,
+    maxRetries: 0,
   };
 }
 
@@ -97,12 +143,12 @@ export function getInvestigatorDisplayConfig(): {
   };
 }
 
-async function callProvider(
+async function callProviderOnce(
   cfg: ProviderConfig,
   options: ChatJsonOptions
 ): Promise<ChatJsonResult> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), cfg.timeoutMs);
 
   const messages: ChatMessage[] = options.messages ?? [
     { role: "system", content: options.system },
@@ -131,7 +177,17 @@ async function callProvider(
     });
 
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status} from ${cfg.providerHost}`);
+      if (NON_RETRYABLE_STATUSES.has(res.status)) {
+        throw new NonRetryableHttpError(`HTTP ${res.status} from ${cfg.providerHost}`);
+      }
+      if (RETRYABLE_STATUSES.has(res.status)) {
+        const retryAfterMs = parseRetryAfterMs(res.headers.get("retry-after"));
+        throw new RetryableHttpError(
+          `HTTP ${res.status} from ${cfg.providerHost}`,
+          retryAfterMs
+        );
+      }
+      throw new NonRetryableHttpError(`HTTP ${res.status} from ${cfg.providerHost}`);
     }
 
     const data = (await res.json()) as {
@@ -151,14 +207,44 @@ async function callProvider(
     };
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
-      throw new Error(
-        `Request to ${cfg.providerHost} timed out after ${REQUEST_TIMEOUT_MS}ms`
+      throw new RetryableHttpError(
+        `Request to ${cfg.providerHost} timed out after ${cfg.timeoutMs}ms`
       );
     }
     throw err;
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function callProviderWithRetries(
+  cfg: ProviderConfig,
+  options: ChatJsonOptions,
+  attempts: string[]
+): Promise<ChatJsonResult> {
+  for (let attempt = 0; attempt <= cfg.maxRetries; attempt++) {
+    try {
+      return await callProviderOnce(cfg, options);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      attempts.push(`${cfg.providerHost} (${cfg.model}) attempt ${attempt + 1}: ${msg}`);
+
+      if (err instanceof NonRetryableHttpError || attempt >= cfg.maxRetries) {
+        throw err;
+      }
+
+      const backoffMs = 1000 * Math.pow(2, attempt);
+      const jitterMs = Math.floor(Math.random() * 300);
+      const waitMs =
+        err instanceof RetryableHttpError && err.retryAfterMs !== undefined
+          ? err.retryAfterMs
+          : backoffMs + jitterMs;
+
+      await sleep(waitMs);
+    }
+  }
+
+  throw new Error(`Exhausted retries for ${cfg.providerHost}`);
 }
 
 export async function chatJson(
@@ -176,14 +262,14 @@ export async function chatJson(
 
   for (const cfg of providers) {
     try {
-      const result = await callProvider(cfg, options);
+      const result = await callProviderWithRetries(cfg, options, attempts);
       if (attempts.length > 0) {
         result.fallbackReason = attempts.join("; ");
+        result.attempts = attempts;
       }
       return result;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      attempts.push(`${cfg.providerHost} (${cfg.model}): ${msg}`);
+    } catch {
+      // Try next provider
     }
   }
 

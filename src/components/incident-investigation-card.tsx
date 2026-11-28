@@ -6,6 +6,8 @@ import {
   CheckSquare,
   Loader2,
   RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -139,6 +141,55 @@ export function IncidentInvestigationCard({
         </div>
       )}
 
+      {analysis?.facts && (
+        <div
+          className={`flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs ${
+            analysis.facts.dataLeftSystem
+              ? "border-red-800/70 bg-red-950/35 text-red-200"
+              : "border-emerald-800/70 bg-emerald-950/30 text-emerald-200"
+          }`}
+        >
+          {analysis.facts.dataLeftSystem ? (
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+          ) : (
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+          )}
+          <div>
+            <span className="font-semibold uppercase tracking-wider text-[10px] mr-2">
+              Outcome:
+            </span>
+            {analysis.facts.dataLeftSystem ? (
+              <span>
+                Outbound action executed:{" "}
+                {analysis.facts.executedOutboundCalls
+                  .map((c) => `${c.tool} at step #${c.step}`)
+                  .join(", ")}
+                .
+              </span>
+            ) : analysis.facts.deniedApprovals.length > 0 ? (
+              <span>
+                Contained:{" "}
+                {Array.from(
+                  new Set(analysis.facts.deniedApprovals.map((d) => d.tool))
+                ).join(", ")}{" "}
+                was denied by a reviewer. No data left the system.
+              </span>
+            ) : analysis.facts.blockedCalls.length > 0 ? (
+              <span>
+                Contained:{" "}
+                {Array.from(
+                  new Set(analysis.facts.blockedCalls.map((b) => b.tool))
+                ).join(", ")}{" "}
+                was blocked ({analysis.facts.blockedCalls[0].reason}). No data
+                left the system.
+              </span>
+            ) : (
+              <span>Contained: No outbound data left the system.</span>
+            )}
+          </div>
+        </div>
+      )}
+
       {!analysis ? (
         <p className="text-xs text-muted-foreground">
           Click <strong>Run investigation</strong> to analyze this incident&apos;s
@@ -146,6 +197,11 @@ export function IncidentInvestigationCard({
         </p>
       ) : (
         <div className="space-y-4 pt-1">
+          {!isFallback && (
+            <p className="text-[11px] text-muted-foreground">
+              AI-generated analysis. Verify against the trace.
+            </p>
+          )}
           <p className="text-sm leading-relaxed text-neutral-100">
             {analysis.summary}
           </p>

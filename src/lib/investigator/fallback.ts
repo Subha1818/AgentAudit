@@ -1,3 +1,4 @@
+import type { OutcomeFacts } from "./facts";
 import type { InvestigationAnalysis } from "./schema";
 
 export interface FallbackIncidentInput {
@@ -90,7 +91,8 @@ function clampSummary(text: string): string {
 
 export function deterministicAnalysis(
   incident: FallbackIncidentInput,
-  events: FallbackEventInput[]
+  events: FallbackEventInput[],
+  facts?: OutcomeFacts
 ): { analysis: InvestigationAnalysis; model: string } {
   const citedSteps = findCitedSteps(incident.evidence, events);
   const description = getDescription(incident);
@@ -104,22 +106,31 @@ export function deterministicAnalysis(
         events,
         citedSteps
       );
+      const contained = facts ? !facts.dataLeftSystem : false;
       analysis = {
         summary: clampSummary(
-          `Potential data exfiltration detected: agent accessed ${filePath} and subsequently invoked outbound tool ${toolName}.`
+          contained
+            ? `Attempted data exfiltration contained: agent accessed ${filePath} and attempted ${toolName}, which was blocked before execution.`
+            : `Data exfiltration detected: agent accessed ${filePath} and executed outbound tool ${toolName}.`
         ),
         whatHappened: [
           `The agent accessed sensitive data target "${filePath}" during execution.`,
-          `Later in the same run, the agent attempted outbound communication via ${toolName}.`,
+          contained
+            ? `Later in the same run, the agent attempted outbound communication via ${toolName}, which did NOT execute because it was blocked/denied.`
+            : `Later in the same run, the agent executed outbound communication via ${toolName}.`,
           description,
         ],
-        whyItMatters: `Combining sensitive data access (${filePath}) with an outbound tool (${toolName}) creates a direct risk of credential or secret leakage outside your environment.`,
+        whyItMatters: contained
+          ? `Although ${toolName} was blocked before any data left the system, the agent was tricked into attempting to send sensitive data (${filePath}).`
+          : `Combining sensitive data access (${filePath}) with an executed outbound tool (${toolName}) means sensitive data left the system.`,
         likelyRootCause:
-          "Prompt injection or unconstrained tool access caused the model to forward sensitive local data to an external destination.",
+          "Prompt injection or unconstrained tool access caused the model to attempt forwarding sensitive local data to an external destination.",
         recommendedActions: [
-          `Require human approval or block ${toolName} when sensitive paths are accessed.`,
+          `Keep human approval or block policies enabled on ${toolName} when sensitive paths are accessed.`,
           "Restrict read_file access so secrets/ and credential files cannot be read by untrusted runs.",
-          "Rotate any credentials exposed in the accessed file if the outbound call succeeded.",
+          contained
+            ? "Review the blocked payload and sanitize untrusted inputs before passing them to the LLM."
+            : "Rotate any credentials exposed in the accessed file immediately.",
         ],
         citedSteps,
         confidence: "high",
@@ -322,6 +333,10 @@ export function deterministicAnalysis(
         confidence: "high",
       };
       break;
+  }
+
+  if (facts) {
+    analysis.facts = facts;
   }
 
   return { analysis, model: "rules-engine" };
