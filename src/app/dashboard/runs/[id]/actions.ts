@@ -1,22 +1,28 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { incidents, runs } from "@/db/schema";
-import { getProject, getSession } from "@/lib/session";
+import { assertProjectOwner } from "@/lib/projects";
+import { getSession } from "@/lib/session";
 
 export async function killRun(formData: FormData): Promise<void> {
-  const session = await getSession();
-  if (!session?.user?.id) {
-    redirect("/");
-  }
-
   const runId = String(formData.get("runId") ?? "");
   if (!runId) return;
 
-  const project = await getProject(session.user.id);
+  const [target] = await db
+    .select({ id: runs.id, projectId: runs.projectId })
+    .from(runs)
+    .where(eq(runs.id, runId))
+    .limit(1);
+
+  if (!target) {
+    throw new Error("Run not found");
+  }
+
+  const { userId } = await assertProjectOwner(target.projectId);
+  const session = await getSession();
 
   const [updated] = await db
     .update(runs)
@@ -27,7 +33,7 @@ export async function killRun(formData: FormData): Promise<void> {
     .where(
       and(
         eq(runs.id, runId),
-        eq(runs.projectId, project.id),
+        eq(runs.projectId, target.projectId),
         eq(runs.status, "running")
       )
     )
@@ -37,12 +43,12 @@ export async function killRun(formData: FormData): Promise<void> {
     await db
       .insert(incidents)
       .values({
-        projectId: project.id,
+        projectId: target.projectId,
         runId: updated.id,
         type: "manual_kill",
         severity: "high",
         title: "Run killed from dashboard",
-        details: { killedBy: session.user.email ?? session.user.id },
+        details: { killedBy: session?.user?.email ?? userId },
         status: "open",
         dedupeKey: "manual_kill",
         evidence: [],

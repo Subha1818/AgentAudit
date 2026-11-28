@@ -3,6 +3,7 @@ import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { approvals, incidents } from "@/db/schema";
 import { getSession, getProject } from "@/lib/session";
+import { expireStaleApprovals } from "@/lib/approvals";
 import { Sidebar } from "@/components/sidebar";
 
 export default async function DashboardLayout({
@@ -20,6 +21,7 @@ export default async function DashboardLayout({
   let openIncidentsCount = 0;
   let pendingApprovalsCount = 0;
   try {
+    await expireStaleApprovals(project.id);
     const [[incRow], [apprRow]] = await Promise.all([
       db
         .select({

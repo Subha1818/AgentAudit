@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { and, desc, eq, lt, ne } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { CheckSquare, Check, X, ExternalLink, Clock } from "lucide-react";
 import { db } from "@/db";
 import { approvals, runs, users } from "@/db/schema";
+import { expireStaleApprovals } from "@/lib/approvals";
 import { getProject, getSession } from "@/lib/session";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ApprovalCountdown } from "@/components/approval-countdown";
@@ -34,16 +35,7 @@ export default async function ApprovalsPage() {
   const project = await getProject(session.user.id);
 
   // Lazily expire any pending approvals whose expiresAt has passed
-  await db
-    .update(approvals)
-    .set({ status: "expired", decidedAt: new Date() })
-    .where(
-      and(
-        eq(approvals.projectId, project.id),
-        eq(approvals.status, "pending"),
-        lt(approvals.expiresAt, new Date())
-      )
-    );
+  await expireStaleApprovals(project.id);
 
   const [pendingRows, historyRows] = await Promise.all([
     db

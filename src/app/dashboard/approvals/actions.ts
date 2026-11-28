@@ -1,34 +1,38 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { approvals, events } from "@/db/schema";
-import { getProject, getSession } from "@/lib/session";
+import { assertProjectOwner } from "@/lib/projects";
 
 export async function approveRequest(formData: FormData): Promise<void> {
-  const session = await getSession();
-  if (!session?.user?.id) {
-    redirect("/");
-  }
-
   const approvalId = String(formData.get("approvalId") ?? "");
   if (!approvalId) return;
 
-  const project = await getProject(session.user.id);
+  const [target] = await db
+    .select({ id: approvals.id, projectId: approvals.projectId })
+    .from(approvals)
+    .where(eq(approvals.id, approvalId))
+    .limit(1);
+
+  if (!target) {
+    throw new Error("Approval not found");
+  }
+
+  const { userId } = await assertProjectOwner(target.projectId);
 
   await db
     .update(approvals)
     .set({
       status: "approved",
-      decidedBy: session.user.id,
+      decidedBy: userId,
       decidedAt: new Date(),
     })
     .where(
       and(
         eq(approvals.id, approvalId),
-        eq(approvals.projectId, project.id),
+        eq(approvals.projectId, target.projectId),
         eq(approvals.status, "pending")
       )
     );
@@ -38,27 +42,32 @@ export async function approveRequest(formData: FormData): Promise<void> {
 }
 
 export async function denyRequest(formData: FormData): Promise<void> {
-  const session = await getSession();
-  if (!session?.user?.id) {
-    redirect("/");
-  }
-
   const approvalId = String(formData.get("approvalId") ?? "");
   if (!approvalId) return;
 
-  const project = await getProject(session.user.id);
+  const [target] = await db
+    .select({ id: approvals.id, projectId: approvals.projectId })
+    .from(approvals)
+    .where(eq(approvals.id, approvalId))
+    .limit(1);
+
+  if (!target) {
+    throw new Error("Approval not found");
+  }
+
+  const { userId } = await assertProjectOwner(target.projectId);
 
   const [updated] = await db
     .update(approvals)
     .set({
       status: "denied",
-      decidedBy: session.user.id,
+      decidedBy: userId,
       decidedAt: new Date(),
     })
     .where(
       and(
         eq(approvals.id, approvalId),
-        eq(approvals.projectId, project.id),
+        eq(approvals.projectId, target.projectId),
         eq(approvals.status, "pending")
       )
     )
@@ -70,7 +79,7 @@ export async function denyRequest(formData: FormData): Promise<void> {
       .insert(events)
       .values({
         runId: updated.runId,
-        projectId: project.id,
+        projectId: target.projectId,
         type: "tool_call",
         name: updated.toolName,
         clientEventId: blockEventId,

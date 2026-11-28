@@ -252,7 +252,11 @@ async function main() {
     await testKillSwitch(apiKey);
   } finally {
     if (tempKeyId) {
-      await sql`DELETE FROM api_keys WHERE id = ${tempKeyId}`;
+      await sql`
+        UPDATE api_keys
+        SET revoked_at = NOW()
+        WHERE id = ${tempKeyId} AND revoked_at IS NULL
+      `;
     }
   }
 

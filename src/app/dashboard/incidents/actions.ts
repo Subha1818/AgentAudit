@@ -2,38 +2,25 @@
 
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
-import { auth } from "@/auth";
 import { db } from "@/db";
-import { incidents, projects } from "@/db/schema";
+import { incidents } from "@/db/schema";
+import { assertProjectOwner } from "@/lib/projects";
 
 async function setIncidentStatus(
   incidentId: string,
   nextStatus: "open" | "resolved"
 ) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    throw new Error("Unauthorized");
-  }
-
-  const userProjects = await db
-    .select({ id: projects.id })
-    .from(projects)
-    .where(eq(projects.ownerId, session.user.id));
-
-  const projectIds = userProjects.map((p) => p.id);
-  if (projectIds.length === 0) {
-    throw new Error("Project not found");
-  }
-
   const [target] = await db
     .select({ id: incidents.id, projectId: incidents.projectId })
     .from(incidents)
     .where(eq(incidents.id, incidentId))
     .limit(1);
 
-  if (!target || !projectIds.includes(target.projectId)) {
+  if (!target) {
     throw new Error("Incident not found");
   }
+
+  await assertProjectOwner(target.projectId);
 
   await db
     .update(incidents)

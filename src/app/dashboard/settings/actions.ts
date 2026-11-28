@@ -2,13 +2,11 @@
 
 import crypto from "crypto";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { auth } from "@/auth";
 import { db } from "@/db";
 import { apiKeys, policies, projects } from "@/db/schema";
-import { ensureUserProject } from "@/lib/projects";
-import { getProject, getSession } from "@/lib/session";
+import { assertProjectOwner, ensureUserProject } from "@/lib/projects";
+import { getSession } from "@/lib/session";
 
 export interface CreatedApiKeyResult {
   id: string;
@@ -21,7 +19,7 @@ export interface CreatedApiKeyResult {
 export async function createApiKey(
   rawName: string
 ): Promise<CreatedApiKeyResult> {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.id) {
     throw new Error("Unauthorized");
   }
@@ -59,31 +57,17 @@ export async function createApiKey(
 }
 
 export async function revokeApiKey(keyId: string): Promise<void> {
-  const session = await auth();
-  if (!session?.user?.id) {
-    throw new Error("Unauthorized");
-  }
-
-  const userProjects = await db
-    .select({ id: projects.id })
-    .from(projects)
-    .where(eq(projects.ownerId, session.user.id));
-
-  const projectIds = userProjects.map((p) => p.id);
-  if (projectIds.length === 0) {
-    throw new Error("Project not found");
-  }
-
-  // Ensure the key belongs to one of the user's projects
   const [target] = await db
     .select({ id: apiKeys.id, projectId: apiKeys.projectId })
     .from(apiKeys)
     .where(eq(apiKeys.id, keyId))
     .limit(1);
 
-  if (!target || !projectIds.includes(target.projectId)) {
+  if (!target) {
     throw new Error("API key not found");
   }
+
+  await assertProjectOwner(target.projectId);
 
   await db
     .update(apiKeys)
@@ -95,11 +79,24 @@ export async function revokeApiKey(keyId: string): Promise<void> {
 
 const VALID_ACTIONS = new Set(["allow", "require_approval", "block"]);
 
-export async function createPolicy(formData: FormData): Promise<void> {
-  const session = await getSession();
-  if (!session?.user?.id) redirect("/");
+async function resolveTargetProjectId(formData: FormData): Promise<string> {
+  const explicitProjectId = String(formData.get("projectId") ?? "").trim();
+  if (explicitProjectId) {
+    await assertProjectOwner(explicitProjectId);
+    return explicitProjectId;
+  }
 
-  const project = await getProject(session.user.id);
+  const session = await getSession();
+  if (!session?.user?.id) {
+    throw new Error("Unauthorized");
+  }
+  const project = await ensureUserProject(session.user.id);
+  await assertProjectOwner(project.id);
+  return project.id;
+}
+
+export async function createPolicy(formData: FormData): Promise<void> {
+  const projectId = await resolveTargetProjectId(formData);
   const name = String(formData.get("name") ?? "").trim();
   const toolPattern = String(formData.get("toolPattern") ?? "").trim();
   const action = String(formData.get("action") ?? "").trim();
@@ -109,7 +106,7 @@ export async function createPolicy(formData: FormData): Promise<void> {
   await db
     .insert(policies)
     .values({
-      projectId: project.id,
+      projectId,
       name: name || `Policy for ${toolPattern}`,
       toolPattern,
       action: action as "allow" | "require_approval" | "block",
@@ -128,61 +125,82 @@ export async function createPolicy(formData: FormData): Promise<void> {
 }
 
 export async function updatePolicyAction(formData: FormData): Promise<void> {
-  const session = await getSession();
-  if (!session?.user?.id) redirect("/");
-
-  const project = await getProject(session.user.id);
   const policyId = String(formData.get("policyId") ?? "");
   const action = String(formData.get("action") ?? "");
 
   if (!policyId || !VALID_ACTIONS.has(action)) return;
 
+  const [target] = await db
+    .select({ id: policies.id, projectId: policies.projectId })
+    .from(policies)
+    .where(eq(policies.id, policyId))
+    .limit(1);
+
+  if (!target) {
+    throw new Error("Policy not found");
+  }
+
+  await assertProjectOwner(target.projectId);
+
   await db
     .update(policies)
     .set({ action: action as "allow" | "require_approval" | "block" })
-    .where(and(eq(policies.id, policyId), eq(policies.projectId, project.id)));
+    .where(and(eq(policies.id, policyId), eq(policies.projectId, target.projectId)));
 
   revalidatePath("/dashboard/settings");
 }
 
 export async function togglePolicyEnabled(formData: FormData): Promise<void> {
-  const session = await getSession();
-  if (!session?.user?.id) redirect("/");
-
-  const project = await getProject(session.user.id);
   const policyId = String(formData.get("policyId") ?? "");
   const nextEnabled = String(formData.get("nextEnabled") ?? "") === "true";
 
   if (!policyId) return;
 
+  const [target] = await db
+    .select({ id: policies.id, projectId: policies.projectId })
+    .from(policies)
+    .where(eq(policies.id, policyId))
+    .limit(1);
+
+  if (!target) {
+    throw new Error("Policy not found");
+  }
+
+  await assertProjectOwner(target.projectId);
+
   await db
     .update(policies)
     .set({ enabled: nextEnabled })
-    .where(and(eq(policies.id, policyId), eq(policies.projectId, project.id)));
+    .where(and(eq(policies.id, policyId), eq(policies.projectId, target.projectId)));
 
   revalidatePath("/dashboard/settings");
 }
 
 export async function deletePolicy(formData: FormData): Promise<void> {
-  const session = await getSession();
-  if (!session?.user?.id) redirect("/");
-
-  const project = await getProject(session.user.id);
   const policyId = String(formData.get("policyId") ?? "");
   if (!policyId) return;
 
+  const [target] = await db
+    .select({ id: policies.id, projectId: policies.projectId })
+    .from(policies)
+    .where(eq(policies.id, policyId))
+    .limit(1);
+
+  if (!target) {
+    throw new Error("Policy not found");
+  }
+
+  await assertProjectOwner(target.projectId);
+
   await db
     .delete(policies)
-    .where(and(eq(policies.id, policyId), eq(policies.projectId, project.id)));
+    .where(and(eq(policies.id, policyId), eq(policies.projectId, target.projectId)));
 
   revalidatePath("/dashboard/settings");
 }
 
 export async function updateHardCostLimit(formData: FormData): Promise<void> {
-  const session = await getSession();
-  if (!session?.user?.id) redirect("/");
-
-  const project = await getProject(session.user.id);
+  const projectId = await resolveTargetProjectId(formData);
   const rawLimit = String(formData.get("hardCostLimitUsd") ?? "").trim();
 
   let nextLimit: string | null = null;
@@ -195,7 +213,7 @@ export async function updateHardCostLimit(formData: FormData): Promise<void> {
   await db
     .update(projects)
     .set({ hardCostLimitUsd: nextLimit })
-    .where(eq(projects.id, project.id));
+    .where(eq(projects.id, projectId));
 
   revalidatePath("/dashboard/settings");
 }
