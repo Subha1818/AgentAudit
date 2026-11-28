@@ -195,11 +195,11 @@ export function ApiKeysManager({
                       <span className="font-mono text-neutral-300">
                         {item.keyPrefix}••••••••
                       </span>
-                      <span>
+                      <span suppressHydrationWarning>
                         Created{" "}
                         {new Date(item.createdAt).toLocaleDateString()}
                       </span>
-                      <span>
+                      <span suppressHydrationWarning>
                         {item.lastUsedAt
                           ? `Last used ${new Date(item.lastUsedAt).toLocaleDateString()}`
                           : "Never used"}

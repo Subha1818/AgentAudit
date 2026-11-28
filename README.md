@@ -78,6 +78,23 @@ Required environment variables:
 - `AUTH_GOOGLE_ID`: Google OAuth client ID (for upcoming auth)
 - `AUTH_GOOGLE_SECRET`: Google OAuth client secret (for upcoming auth)
 
+Optional AI Investigator environment variables (server-only, OpenAI-compatible):
+
+- `INVESTIGATOR_BASE_URL`: Base URL for primary LLM (default: `http://127.0.0.1:11434/v1` for local Ollama)
+- `INVESTIGATOR_API_KEY`: API key for primary LLM (default: `ollama`)
+- `INVESTIGATOR_MODEL`: Model name for primary LLM (default: `llama3.2`)
+- `INVESTIGATOR_FALLBACK_BASE_URL`: Optional fallback base URL
+- `INVESTIGATOR_FALLBACK_API_KEY`: Optional fallback API key
+- `INVESTIGATOR_FALLBACK_MODEL`: Optional fallback model name
+
+Example using Gemini as primary or fallback:
+
+```env
+INVESTIGATOR_FALLBACK_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+INVESTIGATOR_FALLBACK_API_KEY=your-gemini-api-key
+INVESTIGATOR_FALLBACK_MODEL=gemini-2.5-flash
+```
+
 ### 4. Running the Development Server
 
 Start the Next.js development server:

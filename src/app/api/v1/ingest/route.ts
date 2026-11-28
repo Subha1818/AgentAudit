@@ -1,10 +1,12 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { events, incidents, projects, runs } from "@/db/schema";
 import { authenticateApiKey } from "@/lib/api-auth";
 import { evaluateRun } from "@/lib/detection";
+import { investigateIncident } from "@/lib/investigator/investigate";
+import { isLlmConfigured } from "@/lib/llm/client";
 import { calculateCost } from "@/lib/pricing";
 import { redactSecrets } from "@/lib/redact";
 
@@ -280,10 +282,25 @@ export async function POST(request: Request) {
         });
     }
 
+    let criticalIdsToInvestigate: string[] = [];
     try {
-      await evaluateRun(body.runId, authResult.projectId);
+      const evalResult = await evaluateRun(body.runId, authResult.projectId);
+      criticalIdsToInvestigate = evalResult.criticalIncidentIdsToInvestigate;
     } catch (detectionError) {
       console.error("Detection evaluation failed:", detectionError);
+    }
+
+    if (criticalIdsToInvestigate.length > 0 && isLlmConfigured()) {
+      const projectId = authResult.projectId;
+      after(async () => {
+        for (const incidentId of criticalIdsToInvestigate) {
+          try {
+            await investigateIncident(incidentId, projectId);
+          } catch (err) {
+            console.error("Background incident investigation failed:", err);
+          }
+        }
+      });
     }
 
     return NextResponse.json({

@@ -13,6 +13,7 @@ export async function evaluateRun(
 ): Promise<{
   runRiskScore: number;
   findingsCount: number;
+  criticalIncidentIdsToInvestigate: string[];
 }> {
   const runEvents = await db
     .select()
@@ -21,7 +22,11 @@ export async function evaluateRun(
     .orderBy(asc(events.createdAt), asc(events.id));
 
   if (runEvents.length === 0) {
-    return { runRiskScore: 0, findingsCount: 0 };
+    return {
+      runRiskScore: 0,
+      findingsCount: 0,
+      criticalIncidentIdsToInvestigate: [],
+    };
   }
 
   const normalized: DetectionEvent[] = runEvents.map((e) => ({
@@ -63,10 +68,12 @@ export async function evaluateRun(
 
   await Promise.all(updatePromises);
 
+  const criticalIncidentIdsToInvestigate: string[] = [];
+
   // Upsert incidents: ON CONFLICT (runId, dedupeKey) DO UPDATE
   // Only raise severity (never lower), update evidence/details, never reopen a resolved incident
   for (const finding of result.findings) {
-    await db
+    const [upserted] = await db
       .insert(incidents)
       .values({
         projectId,
@@ -98,11 +105,21 @@ export async function evaluateRun(
             ELSE ${finding.severity}
           END`,
         },
+      })
+      .returning({
+        id: incidents.id,
+        severity: incidents.severity,
+        aiGeneratedAt: incidents.aiGeneratedAt,
       });
+
+    if (upserted && upserted.severity === "critical" && !upserted.aiGeneratedAt) {
+      criticalIncidentIdsToInvestigate.push(upserted.id);
+    }
   }
 
   return {
     runRiskScore: result.runRiskScore,
     findingsCount: result.findings.length,
+    criticalIncidentIdsToInvestigate,
   };
 }

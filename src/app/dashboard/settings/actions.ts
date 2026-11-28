@@ -4,7 +4,8 @@ import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { apiKeys, policies, projects } from "@/db/schema";
+import { apiKeys, approvals, events, incidents, policies, projects, runs } from "@/db/schema";
+import { chatJson } from "@/lib/llm/client";
 import { assertProjectOwner, ensureUserProject } from "@/lib/projects";
 import { getSession } from "@/lib/session";
 
@@ -216,4 +217,58 @@ export async function updateHardCostLimit(formData: FormData): Promise<void> {
     .where(eq(projects.id, projectId));
 
   revalidatePath("/dashboard/settings");
+}
+
+export async function testInvestigatorConnection(): Promise<{
+  ok: boolean;
+  message: string;
+}> {
+  const session = await getSession();
+  if (!session?.user?.id) {
+    throw new Error("Unauthorized");
+  }
+  const project = await ensureUserProject(session.user.id);
+  await assertProjectOwner(project.id);
+
+  const started = Date.now();
+  try {
+    const res = await chatJson({
+      system: 'Reply ONLY with JSON: {"ok":true}',
+      user: "ping",
+      maxTokens: 256,
+    });
+    const latencyMs = Date.now() - started;
+    const suffix = res.fallbackReason
+      ? ` (primary failed: ${res.fallbackReason})`
+      : "";
+    return {
+      ok: true,
+      message: `Connected to ${res.provider} (${res.model}) in ${latencyMs}ms${suffix}`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : "Connection failed",
+    };
+  }
+}
+
+export async function resetDemoData(): Promise<void> {
+  const session = await getSession();
+  if (!session?.user?.id) {
+    throw new Error("Unauthorized");
+  }
+  const project = await ensureUserProject(session.user.id);
+  await assertProjectOwner(project.id);
+
+  await db.delete(approvals).where(eq(approvals.projectId, project.id));
+  await db.delete(events).where(eq(events.projectId, project.id));
+  await db.delete(incidents).where(eq(incidents.projectId, project.id));
+  await db.delete(runs).where(eq(runs.projectId, project.id));
+
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/runs");
+  revalidatePath("/dashboard/incidents");
+  revalidatePath("/dashboard/approvals");
+  revalidatePath("/dashboard", "layout");
 }

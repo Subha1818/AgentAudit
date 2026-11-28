@@ -48,6 +48,7 @@ export default async function IncidentsPage({
       severity: incidents.severity,
       title: incidents.title,
       status: incidents.status,
+      aiGeneratedAt: incidents.aiGeneratedAt,
       createdAt: incidents.createdAt,
       agentName: runs.agentName,
     })
@@ -145,12 +146,19 @@ export default async function IncidentsPage({
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <Link
-                          href={`/dashboard/incidents/${inc.id}`}
-                          className="font-medium text-foreground hover:underline"
-                        >
-                          {inc.title}
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/dashboard/incidents/${inc.id}`}
+                            className="font-medium text-foreground hover:underline"
+                          >
+                            {inc.title}
+                          </Link>
+                          {inc.aiGeneratedAt && (
+                            <span className="inline-flex items-center rounded border border-sky-800/70 bg-sky-950/60 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-300">
+                              AI
+                            </span>
+                          )}
+                        </div>
                         <div className="font-mono text-[11px] text-muted-foreground">
                           {inc.type}
                         </div>

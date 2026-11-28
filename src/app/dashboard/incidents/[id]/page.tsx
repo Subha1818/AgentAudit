@@ -1,16 +1,20 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import {
   ArrowLeft,
   CheckCircle2,
   ExternalLink,
   RotateCcw,
-  Sparkles,
 } from "lucide-react";
 import { db } from "@/db";
 import { events, incidents, runs } from "@/db/schema";
 import { getSession, getProject } from "@/lib/session";
+import {
+  IncidentInvestigationCard,
+  type StepSummaryItem,
+} from "@/components/incident-investigation-card";
+import type { InvestigationAnalysis } from "@/lib/investigator/schema";
 import { reopenIncident, resolveIncident } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -83,19 +87,33 @@ export default async function IncidentDetailPage({
   const evidenceIds = Array.isArray(incident.evidence)
     ? incident.evidence
     : [];
-  const evidenceEvents =
-    evidenceIds.length > 0
-      ? await db
-          .select()
-          .from(events)
-          .where(
-            and(
-              eq(events.runId, incident.runId),
-              inArray(events.id, evidenceIds)
-            )
-          )
-          .orderBy(asc(events.createdAt))
-      : [];
+  const evidenceIdSet = new Set(evidenceIds);
+
+  const allRunEvents = await db
+    .select()
+    .from(events)
+    .where(eq(events.runId, incident.runId))
+    .orderBy(asc(events.createdAt), asc(events.id));
+
+  const stepsMap: Record<number, StepSummaryItem> = {};
+  const evidenceEventsWithStep: Array<{
+    event: (typeof allRunEvents)[number];
+    stepNumber: number;
+  }> = [];
+
+  allRunEvents.forEach((evt, idx) => {
+    const stepNumber = idx + 1;
+    const inEvidence = evidenceIdSet.has(evt.id);
+    stepsMap[stepNumber] = {
+      stepNumber,
+      name: evt.name,
+      type: evt.type,
+      inEvidence,
+    };
+    if (inEvidence) {
+      evidenceEventsWithStep.push({ event: evt, stepNumber });
+    }
+  });
 
   const description =
     (incident.details as { description?: string } | null)?.description ??
@@ -188,49 +206,45 @@ export default async function IncidentDetailPage({
         </div>
       </div>
 
-      {/* AI Analysis placeholder card */}
-      <div className="rounded-xl border border-border bg-card p-5">
-        <div className="flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Sparkles className="h-4 w-4 text-neutral-400" />
-            AI Analysis
-          </h2>
-          <span className="rounded border border-neutral-800 bg-neutral-900 px-2 py-0.5 text-[11px] text-muted-foreground">
-            Coming soon
-          </span>
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">
-          {incident.aiSummary ??
-            "Automated root-cause triage and remediation summary will appear here."}
-        </p>
-      </div>
+      {/* AI Investigation */}
+      <IncidentInvestigationCard
+        incidentId={incident.id}
+        analysis={(incident.aiAnalysis as InvestigationAnalysis | null) ?? null}
+        model={incident.aiModel ?? null}
+        generatedAt={incident.aiGeneratedAt?.toISOString() ?? null}
+        stepsMap={stepsMap}
+      />
 
       {/* Evidence Events */}
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         <div className="flex items-center justify-between border-b border-border bg-neutral-900/40 px-4 py-3">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Evidence Events ({evidenceEvents.length})
+            Evidence Events ({evidenceEventsWithStep.length})
           </span>
         </div>
 
-        {evidenceEvents.length === 0 ? (
+        {evidenceEventsWithStep.length === 0 ? (
           <div className="p-8 text-center text-xs text-muted-foreground">
             No event evidence attached to this incident.
           </div>
         ) : (
           <div className="divide-y divide-border">
-            {evidenceEvents.map((evt, index) => {
+            {evidenceEventsWithStep.map(({ event: evt, stepNumber }) => {
               const typeStyle =
                 EVENT_TYPE_STYLES[evt.type] ??
                 "border-neutral-800 bg-neutral-900 text-neutral-300";
               const totalTokens = (evt.tokensIn ?? 0) + (evt.tokensOut ?? 0);
 
               return (
-                <div key={evt.id} className="space-y-3 p-4">
+                <div
+                  key={evt.id}
+                  id={`event-step-${stepNumber}`}
+                  className="space-y-3 p-4 transition-colors"
+                >
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-2.5">
                       <span className="w-6 font-mono text-xs text-muted-foreground">
-                        #{index + 1}
+                        #{stepNumber}
                       </span>
                       <span
                         className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-[11px] font-medium ${typeStyle}`}

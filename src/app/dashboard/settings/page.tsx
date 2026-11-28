@@ -4,7 +4,9 @@ import { Settings, Shield, Trash2, Plus, DollarSign } from "lucide-react";
 import { db } from "@/db";
 import { apiKeys, policies } from "@/db/schema";
 import { getProject, getSession } from "@/lib/session";
+import { getInvestigatorDisplayConfig } from "@/lib/llm/client";
 import { ApiKeysManager } from "@/components/api-keys-manager";
+import { InvestigatorSettings } from "@/components/investigator-settings";
 import { SubmitButton } from "@/components/submit-button";
 import {
   createPolicy,
@@ -23,6 +25,7 @@ export default async function SettingsPage() {
   }
 
   const project = await getProject(session.user.id);
+  const investigatorCfg = getInvestigatorDisplayConfig();
 
   const [keys, projectPolicies] = await Promise.all([
     db
@@ -258,6 +261,13 @@ export default async function SettingsPage() {
             </form>
           </div>
         </div>
+
+        <InvestigatorSettings
+          primaryModel={investigatorCfg.primaryModel}
+          primaryHost={investigatorCfg.primaryHost}
+          fallbackModel={investigatorCfg.fallbackModel}
+          fallbackHost={investigatorCfg.fallbackHost}
+        />
       </div>
     </div>
   );
