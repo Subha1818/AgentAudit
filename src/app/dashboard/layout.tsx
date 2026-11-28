@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { incidents } from "@/db/schema";
+import { approvals, incidents } from "@/db/schema";
 import { getSession, getProject } from "@/lib/session";
 import { Sidebar } from "@/components/sidebar";
 
@@ -18,23 +18,44 @@ export default async function DashboardLayout({
   const project = await getProject(session.user.id);
 
   let openIncidentsCount = 0;
+  let pendingApprovalsCount = 0;
   try {
-    const [countRow] = await db
-      .select({
-        count: sql<number>`count(*)::int`,
-      })
-      .from(incidents)
-      .where(
-        and(eq(incidents.projectId, project.id), eq(incidents.status, "open"))
-      );
-    openIncidentsCount = countRow?.count ?? 0;
+    const [[incRow], [apprRow]] = await Promise.all([
+      db
+        .select({
+          count: sql<number>`count(*)::int`,
+        })
+        .from(incidents)
+        .where(
+          and(eq(incidents.projectId, project.id), eq(incidents.status, "open"))
+        ),
+      db
+        .select({
+          count: sql<number>`count(*)::int`,
+        })
+        .from(approvals)
+        .where(
+          and(
+            eq(approvals.projectId, project.id),
+            eq(approvals.status, "pending"),
+            or(isNull(approvals.expiresAt), gt(approvals.expiresAt, new Date()))
+          )
+        ),
+    ]);
+    openIncidentsCount = incRow?.count ?? 0;
+    pendingApprovalsCount = apprRow?.count ?? 0;
   } catch {
     openIncidentsCount = 0;
+    pendingApprovalsCount = 0;
   }
 
   return (
     <div className="flex min-h-screen bg-background">
-      <Sidebar user={session.user} openIncidentsCount={openIncidentsCount} />
+      <Sidebar
+        user={session.user}
+        openIncidentsCount={openIncidentsCount}
+        pendingApprovalsCount={pendingApprovalsCount}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 items-center justify-between border-b border-border bg-card/20 px-6 backdrop-blur">
           <div className="text-sm font-medium text-muted-foreground">

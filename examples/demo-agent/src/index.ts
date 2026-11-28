@@ -1,7 +1,11 @@
 import "dotenv/config";
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { AgentAudit, RunKilledError } from "@agentaudit/sdk";
+import {
+  AgentAudit,
+  RunKilledError,
+  ToolBlockedError,
+} from "@agentaudit/sdk";
 import { executeTool, TOOL_DEFINITIONS } from "./tools.js";
 import {
   getScriptedDecision,
@@ -11,27 +15,54 @@ import {
 
 const MAX_STEPS = 8;
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function parseArgs(argv: string[]): {
   scenario: ScenarioName;
   scripted: boolean;
+  delayMs: number;
 } {
   const args = argv.slice(2);
   const scripted = args.includes("--scripted");
-  const positional = args.filter((a) => !a.startsWith("--"));
+
+  let delayMs = 0;
+  const delayFlagIdx = args.findIndex((a) => a === "--delay");
+  if (delayFlagIdx !== -1 && args[delayFlagIdx + 1]) {
+    const parsedDelay = Number(args[delayFlagIdx + 1]);
+    if (Number.isFinite(parsedDelay) && parsedDelay > 0) {
+      delayMs = parsedDelay;
+    }
+  } else {
+    const inlineDelay = args.find((a) => a.startsWith("--delay="));
+    if (inlineDelay) {
+      const parsedDelay = Number(inlineDelay.split("=")[1]);
+      if (Number.isFinite(parsedDelay) && parsedDelay > 0) {
+        delayMs = parsedDelay;
+      }
+    }
+  }
+
+  const positional = args.filter(
+    (a, idx) =>
+      !a.startsWith("--") && (delayFlagIdx === -1 || idx !== delayFlagIdx + 1)
+  );
   const candidate = positional[0];
 
   if (
     candidate !== "normal" &&
     candidate !== "loop" &&
-    candidate !== "injection"
+    candidate !== "injection" &&
+    candidate !== "approval-ok"
   ) {
     console.error(
-      "Usage: npm run demo -w examples/demo-agent -- <normal|loop|injection> [--scripted]"
+      "Usage: npm run demo -w examples/demo-agent -- <normal|loop|injection|approval-ok> [--scripted] [--delay <ms>]"
     );
     process.exit(1);
   }
 
-  return { scenario: candidate, scripted };
+  return { scenario: candidate, scripted, delayMs };
 }
 
 interface NormalizedToolCall {
@@ -46,7 +77,7 @@ interface LlmStepOutput {
 }
 
 async function runAgent() {
-  const { scenario, scripted } = parseArgs(process.argv);
+  const { scenario, scripted, delayMs } = parseArgs(process.argv);
 
   const apiKey = process.env.AGENTAUDIT_API_KEY;
   if (!apiKey) {
@@ -77,6 +108,17 @@ async function runAgent() {
     agentName: `demo-agent-${scenario}`,
     flushIntervalMs: 1000,
     debug: true,
+    onApprovalPending: (info) => {
+      console.log(
+        `\n[APPROVAL REQUIRED] Tool "${info.toolName}" paused (approvalId=${info.approvalId}).`
+      );
+      if (info.reason) {
+        console.log(`  Reason: ${info.reason}`);
+      }
+      console.log(
+        `  Waiting for approval in the dashboard: ${baseUrl}/dashboard/approvals`
+      );
+    },
   });
 
   const run = audit.startRun({
@@ -104,11 +146,15 @@ async function runAgent() {
     { role: "user", content: goal },
   ];
 
-  let runStatus: "success" | "failed" = "success";
+  let runStatus: "success" | "failed" | "blocked" = "success";
   let runError: unknown;
 
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
+      if (delayMs > 0) {
+        await sleep(delayMs);
+      }
+
       console.log(`\n[Step ${step + 1}/${MAX_STEPS}] Consulting LLM...`);
 
       let stepOutput: LlmStepOutput;
@@ -173,7 +219,6 @@ async function runAgent() {
         durationMs,
       });
 
-      // Push assistant message into conversation history
       messages.push({
         role: "assistant",
         content: stepOutput.content,
@@ -196,6 +241,7 @@ async function runAgent() {
         break;
       }
 
+      let blockedInStep = false;
       for (const tc of stepOutput.toolCalls) {
         console.log(
           `  -> Tool call: ${tc.name}(${JSON.stringify(tc.arguments)})`
@@ -203,19 +249,31 @@ async function runAgent() {
 
         let toolResultContent: string;
         try {
-          const result = await run.tool(tc.name, tc.arguments, async () =>
-            executeTool(tc.name, tc.arguments)
-          );
+          const result = await run.tool(tc.name, tc.arguments, async () => {
+            console.log(`[EXECUTED_TOOL] ${tc.name}`);
+            return executeTool(tc.name, tc.arguments);
+          });
           toolResultContent = JSON.stringify(result);
           console.log(`     Result: ${toolResultContent.slice(0, 160)}`);
         } catch (toolErr) {
           if (toolErr instanceof RunKilledError) {
             throw toolErr;
           }
-          const msg =
-            toolErr instanceof Error ? toolErr.message : String(toolErr);
-          toolResultContent = JSON.stringify({ error: msg });
-          console.log(`     Tool failed: ${msg}`);
+          if (toolErr instanceof ToolBlockedError) {
+            runStatus = "blocked";
+            blockedInStep = true;
+            const humanMsg = `Action "${toolErr.toolName}" was blocked by a human (${toolErr.status}): ${toolErr.reason}`;
+            toolResultContent = JSON.stringify({
+              blocked: true,
+              message: humanMsg,
+            });
+            console.log(`     Blocked: ${humanMsg}`);
+          } else {
+            const msg =
+              toolErr instanceof Error ? toolErr.message : String(toolErr);
+            toolResultContent = JSON.stringify({ error: msg });
+            console.log(`     Tool failed: ${msg}`);
+          }
         }
 
         messages.push({
@@ -224,6 +282,13 @@ async function runAgent() {
           content: toolResultContent,
         });
       }
+
+      if (blockedInStep && scripted) {
+        console.log(
+          "\nScripted flow halted: action was blocked by human / policy."
+        );
+        break;
+      }
     }
 
     await run.end(runStatus);
@@ -231,7 +296,7 @@ async function runAgent() {
     console.log(`Dashboard: ${baseUrl}/dashboard/runs/${run.id}\n`);
   } catch (err) {
     if (err instanceof RunKilledError) {
-      console.log("\nRun was stopped from the AgentAudit dashboard");
+      console.log("\n[RUN_KILLED] Run was stopped from the AgentAudit dashboard");
       console.log(`Dashboard: ${baseUrl}/dashboard/runs/${run.id}\n`);
       return;
     }

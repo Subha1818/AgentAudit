@@ -6,6 +6,7 @@ import {
   integer,
   numeric,
   jsonb,
+  boolean,
   primaryKey,
   index,
   uniqueIndex,
@@ -82,6 +83,10 @@ export const projects = pgTable("projects", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
+  hardCostLimitUsd: numeric("hard_cost_limit_usd", {
+    precision: 12,
+    scale: 6,
+  }),
   createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
 });
 
@@ -195,24 +200,61 @@ export const incidents = pgTable(
   ]
 );
 
-export const approvals = pgTable("approvals", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  projectId: uuid("project_id")
-    .notNull()
-    .references(() => projects.id, { onDelete: "cascade" }),
-  runId: uuid("run_id")
-    .notNull()
-    .references(() => runs.id, { onDelete: "cascade" }),
-  toolName: text("tool_name").notNull(),
-  toolInput: jsonb("tool_input"),
-  status: text("status", {
-    enum: ["pending", "approved", "denied", "expired"],
-  })
-    .notNull()
-    .default("pending"),
-  decidedBy: text("decided_by").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
-  decidedAt: timestamp("decided_at", { mode: "date" }),
-});
+export const policies = pgTable(
+  "policies",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    toolPattern: text("tool_pattern").notNull(),
+    action: text("action", {
+      enum: ["allow", "require_approval", "block"],
+    }).notNull(),
+    enabled: boolean("enabled").default(true).notNull(),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("policies_project_tool_pattern_idx").on(
+      table.projectId,
+      table.toolPattern
+    ),
+  ]
+);
+
+export const approvals = pgTable(
+  "approvals",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    clientCallId: text("client_call_id"),
+    toolName: text("tool_name").notNull(),
+    toolInput: jsonb("tool_input"),
+    reason: text("reason"),
+    riskScore: integer("risk_score").default(0).notNull(),
+    status: text("status", {
+      enum: ["pending", "approved", "denied", "expired"],
+    })
+      .notNull()
+      .default("pending"),
+    decidedBy: text("decided_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    expiresAt: timestamp("expires_at", { mode: "date" }),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+    decidedAt: timestamp("decided_at", { mode: "date" }),
+  },
+  (table) => [
+    index("approvals_project_status_idx").on(table.projectId, table.status),
+    uniqueIndex("approvals_run_client_call_idx").on(
+      table.runId,
+      table.clientCallId
+    ),
+  ]
+);

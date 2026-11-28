@@ -38,7 +38,7 @@ const STATUS_STYLES: Record<string, string> = {
   running: "border-sky-800/70 bg-sky-950/60 text-sky-300",
   success: "border-emerald-800/70 bg-emerald-950/60 text-emerald-300",
   failed: "border-red-800/70 bg-red-950/60 text-red-300",
-  blocked: "border-amber-800/70 bg-amber-950/60 text-amber-300",
+  blocked: "border-orange-800/70 bg-orange-950/60 text-orange-300",
   killed: "border-red-900/80 bg-red-950/80 text-red-400",
 };
 

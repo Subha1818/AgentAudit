@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { events, runs } from "@/db/schema";
+import { events, incidents, projects, runs } from "@/db/schema";
 import { authenticateApiKey } from "@/lib/api-auth";
 import { evaluateRun } from "@/lib/detection";
 import { calculateCost } from "@/lib/pricing";
@@ -30,7 +30,8 @@ const ingestEventSchema = z.object({
   tokensOut: z.number().int().nonnegative().optional(),
   model: z.string().optional(),
   timestamp: isoTimestampSchema.optional(),
-  status: z.enum(["success", "failed"]).optional(),
+  status: z.enum(["success", "failed", "blocked"]).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 const ingestBodySchema = z.object({
@@ -139,6 +140,24 @@ export async function POST(request: Request) {
     if (body.events.length > 0) {
       const rowsToInsert = body.events.map((evt) => {
         const cost = calculateCost(evt.model, evt.tokensIn, evt.tokensOut);
+        let mergedOutput: unknown = evt.output;
+        if (evt.metadata) {
+          if (
+            evt.output !== null &&
+            typeof evt.output === "object" &&
+            !Array.isArray(evt.output)
+          ) {
+            mergedOutput = {
+              ...(evt.output as Record<string, unknown>),
+              metadata: evt.metadata,
+            };
+          } else {
+            mergedOutput = {
+              value: evt.output ?? null,
+              metadata: evt.metadata,
+            };
+          }
+        }
 
         return {
           runId: body.runId,
@@ -148,7 +167,7 @@ export async function POST(request: Request) {
           model: evt.model ?? null,
           clientEventId: evt.id,
           input: evt.input !== undefined ? redactSecrets(evt.input) : null,
-          output: evt.output !== undefined ? redactSecrets(evt.output) : null,
+          output: mergedOutput !== undefined ? redactSecrets(mergedOutput) : null,
           durationMs: evt.durationMs ?? null,
           tokensIn: evt.tokensIn ?? null,
           tokensOut: evt.tokensOut ?? null,
@@ -192,8 +211,38 @@ export async function POST(request: Request) {
         existingRun.status !== "killed" &&
         existingRun.status !== "blocked"
       ) {
-        nextStatus = lastRunEnd.status === "failed" ? "failed" : "success";
+        nextStatus =
+          lastRunEnd.status === "failed"
+            ? "failed"
+            : lastRunEnd.status === "blocked"
+              ? "blocked"
+              : "success";
       }
+    }
+
+    // Check project's hard cost limit
+    const [projectRow] = await db
+      .select({ hardCostLimitUsd: projects.hardCostLimitUsd })
+      .from(projects)
+      .where(eq(projects.id, authResult.projectId))
+      .limit(1);
+
+    const totalCostNum = Number(totals?.totalCostUsd ?? 0);
+    const hardLimitNum =
+      projectRow?.hardCostLimitUsd !== null &&
+      projectRow?.hardCostLimitUsd !== undefined
+        ? Number(projectRow.hardCostLimitUsd)
+        : null;
+
+    const costLimitExceeded =
+      hardLimitNum !== null &&
+      Number.isFinite(hardLimitNum) &&
+      hardLimitNum >= 0 &&
+      totalCostNum > hardLimitNum;
+
+    if (costLimitExceeded) {
+      nextStatus = "killed";
+      nextEndedAt = nextEndedAt ?? new Date();
     }
 
     await db
@@ -201,10 +250,35 @@ export async function POST(request: Request) {
       .set({
         totalTokens: totals?.totalTokens ?? 0,
         totalCostUsd: totals?.totalCostUsd ?? "0",
-        status: nextStatus,
+        status:
+          nextStatus === "killed"
+            ? "killed"
+            : sql`CASE WHEN ${runs.status} IN ('killed', 'blocked') THEN ${runs.status} ELSE ${nextStatus} END`,
         endedAt: nextEndedAt,
       })
       .where(eq(runs.id, body.runId));
+
+    if (costLimitExceeded) {
+      await db
+        .insert(incidents)
+        .values({
+          projectId: authResult.projectId,
+          runId: body.runId,
+          type: "cost_limit",
+          severity: "critical",
+          title: "Hard cost limit exceeded - run killed",
+          details: {
+            totalCostUsd: totalCostNum,
+            hardCostLimitUsd: hardLimitNum,
+          },
+          status: "open",
+          dedupeKey: "hard_cost_limit",
+          evidence: [],
+        })
+        .onConflictDoNothing({
+          target: [incidents.runId, incidents.dedupeKey],
+        });
+    }
 
     try {
       await evaluateRun(body.runId, authResult.projectId);

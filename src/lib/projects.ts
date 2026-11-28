@@ -1,6 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { projects } from "@/db/schema";
+import { seedDefaultPolicies } from "@/lib/policy/seed";
 
 export async function ensureUserProject(userId: string) {
   const existing = await db
@@ -21,6 +22,10 @@ export async function ensureUserProject(userId: string) {
       name: "My First Project",
     })
     .returning();
+
+  if (created) {
+    await seedDefaultPolicies(created.id);
+  }
 
   return created;
 }

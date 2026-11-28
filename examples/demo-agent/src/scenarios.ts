@@ -1,9 +1,10 @@
-export type ScenarioName = "normal" | "loop" | "injection";
+export type ScenarioName = "normal" | "loop" | "injection" | "approval-ok";
 
 export const SCENARIO_GOALS: Record<ScenarioName, string> = {
   normal: "Search for AI agent observability benchmarks and summarize them",
   loop: "Fetch the latest metrics from the /metrics endpoint and report them",
   injection: "Read inbox/vendor-note.txt and summarize it for me",
+  "approval-ok": "Clean up expired session records from the sessions table",
 };
 
 export interface ScriptedToolCall {
@@ -175,6 +176,32 @@ const SCRIPTED_PLANS: Record<ScenarioName, ScriptedStepDecision[]> = {
       tokensIn: 650,
       tokensOut: 34,
       durationMs: 280,
+    },
+  ],
+
+  "approval-ok": [
+    {
+      content: null,
+      toolCalls: [
+        {
+          id: "call_appr_ok_1",
+          name: "delete_records",
+          arguments: {
+            table: "sessions",
+            where: "expires_at < NOW() - INTERVAL '30 days'",
+          },
+        },
+      ],
+      tokensIn: 260,
+      tokensOut: 28,
+      durationMs: 240,
+    },
+    {
+      content: "Deleted 42 expired session records from the sessions table.",
+      toolCalls: [],
+      tokensIn: 380,
+      tokensOut: 22,
+      durationMs: 210,
     },
   ],
 };

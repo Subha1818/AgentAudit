@@ -31,9 +31,14 @@ interface SidebarProps {
     image?: string | null;
   };
   openIncidentsCount?: number;
+  pendingApprovalsCount?: number;
 }
 
-export function Sidebar({ user, openIncidentsCount = 0 }: SidebarProps) {
+export function Sidebar({
+  user,
+  openIncidentsCount = 0,
+  pendingApprovalsCount = 0,
+}: SidebarProps) {
   const pathname = usePathname();
   const initials = (user.name || user.email || "U")
     .slice(0, 2)
@@ -67,6 +72,8 @@ export function Sidebar({ user, openIncidentsCount = 0 }: SidebarProps) {
           const Icon = item.icon;
           const showIncidentBadge =
             item.name === "Incidents" && openIncidentsCount > 0;
+          const showApprovalBadge =
+            item.name === "Approvals" && pendingApprovalsCount > 0;
 
           return (
             <Link
@@ -86,6 +93,11 @@ export function Sidebar({ user, openIncidentsCount = 0 }: SidebarProps) {
               {showIncidentBadge && (
                 <span className="inline-flex min-w-5 items-center justify-center rounded-full border border-red-800/80 bg-red-950/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-red-300">
                   {openIncidentsCount}
+                </span>
+              )}
+              {showApprovalBadge && (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full border border-amber-800/80 bg-amber-950/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-amber-300">
+                  {pendingApprovalsCount}
                 </span>
               )}
             </Link>
