@@ -2,10 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
 import { AlertTriangle, CheckCircle2, RotateCcw } from "lucide-react";
-import { auth } from "@/auth";
 import { db } from "@/db";
 import { incidents, runs } from "@/db/schema";
-import { ensureUserProject } from "@/lib/projects";
+import { getSession, getProject } from "@/lib/session";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { reopenIncident, resolveIncident } from "./actions";
 
@@ -23,12 +22,12 @@ export default async function IncidentsPage({
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.id) {
     redirect("/");
   }
 
-  const project = await ensureUserProject(session.user.id);
+  const project = await getProject(session.user.id);
   const { status: rawFilter } = await searchParams;
   const filter =
     rawFilter === "resolved" || rawFilter === "all" ? rawFilter : "open";
@@ -77,7 +76,7 @@ export default async function IncidentsPage({
             exfiltration chains.
           </p>
         </div>
-        <AutoRefresh intervalMs={3000} />
+        <AutoRefresh intervalMs={15000} />
       </div>
 
       {/* Filter Tabs */}

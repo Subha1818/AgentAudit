@@ -8,10 +8,9 @@ import {
   RotateCcw,
   Sparkles,
 } from "lucide-react";
-import { auth } from "@/auth";
 import { db } from "@/db";
 import { events, incidents, runs } from "@/db/schema";
-import { ensureUserProject } from "@/lib/projects";
+import { getSession, getProject } from "@/lib/session";
 import { reopenIncident, resolveIncident } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -51,13 +50,13 @@ export default async function IncidentDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.id) {
     redirect("/");
   }
 
   const { id } = await params;
-  const project = await ensureUserProject(session.user.id);
+  const project = await getProject(session.user.id);
 
   const uuidRegex =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

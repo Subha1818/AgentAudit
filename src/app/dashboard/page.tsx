@@ -8,10 +8,9 @@ import {
   Activity,
   ArrowUpRight,
 } from "lucide-react";
-import { auth } from "@/auth";
 import { db } from "@/db";
 import { incidents, runs } from "@/db/schema";
-import { ensureUserProject } from "@/lib/projects";
+import { getSession, getProject } from "@/lib/session";
 import { AutoRefresh } from "@/components/auto-refresh";
 
 export const dynamic = "force-dynamic";
@@ -39,12 +38,12 @@ function formatCost(costUsd: string | number): string {
 }
 
 export default async function DashboardPage() {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.id) {
     redirect("/");
   }
 
-  const project = await ensureUserProject(session.user.id);
+  const project = await getProject(session.user.id);
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
   const [
@@ -144,7 +143,7 @@ export default async function DashboardPage() {
             .
           </p>
         </div>
-        <AutoRefresh intervalMs={3000} />
+        <AutoRefresh intervalMs={15000} />
       </div>
 
       {/* Stat Cards */}

@@ -2,10 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { desc, eq, sql } from "drizzle-orm";
 import { PlayCircle, ChevronRight } from "lucide-react";
-import { auth } from "@/auth";
 import { db } from "@/db";
 import { incidents, runs } from "@/db/schema";
-import { ensureUserProject } from "@/lib/projects";
+import { getSession, getProject } from "@/lib/session";
 import { AutoRefresh } from "@/components/auto-refresh";
 
 export const dynamic = "force-dynamic";
@@ -44,12 +43,12 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export default async function RunsPage() {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.id) {
     redirect("/");
   }
 
-  const project = await ensureUserProject(session.user.id);
+  const project = await getProject(session.user.id);
 
   const [latestRuns, incidentCountRows] = await Promise.all([
     db
@@ -87,7 +86,7 @@ export default async function RunsPage() {
             .
           </p>
         </div>
-        <AutoRefresh intervalMs={3000} />
+        <AutoRefresh intervalMs={15000} />
       </div>
 
       <div className="overflow-hidden rounded-xl border border-border bg-card">

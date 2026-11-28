@@ -7,7 +7,7 @@ interface AutoRefreshProps {
   intervalMs?: number;
 }
 
-export function AutoRefresh({ intervalMs = 3000 }: AutoRefreshProps) {
+export function AutoRefresh({ intervalMs = 15000 }: AutoRefreshProps) {
   const router = useRouter();
   const [isVisible, setIsVisible] = useState(true);
 

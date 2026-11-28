@@ -2,10 +2,9 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { AlertTriangle, ArrowLeft, Clock, Coins, Cpu } from "lucide-react";
-import { auth } from "@/auth";
 import { db } from "@/db";
 import { events, incidents, runs } from "@/db/schema";
-import { ensureUserProject } from "@/lib/projects";
+import { getSession, getProject } from "@/lib/session";
 import { AutoRefresh } from "@/components/auto-refresh";
 
 export const dynamic = "force-dynamic";
@@ -76,13 +75,13 @@ export default async function RunDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.id) {
     redirect("/");
   }
 
   const { id } = await params;
-  const project = await ensureUserProject(session.user.id);
+  const project = await getProject(session.user.id);
 
   const uuidRegex =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -129,7 +128,7 @@ export default async function RunDetailPage({
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to Runs
           </Link>
-          <AutoRefresh intervalMs={3000} />
+          <AutoRefresh intervalMs={15000} />
         </div>
 
         <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
