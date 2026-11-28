@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { PlayCircle, ChevronRight } from "lucide-react";
 import { auth } from "@/auth";
 import { db } from "@/db";
-import { runs } from "@/db/schema";
+import { incidents, runs } from "@/db/schema";
 import { ensureUserProject } from "@/lib/projects";
+import { AutoRefresh } from "@/components/auto-refresh";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,13 @@ function formatCost(costUsd: string): string {
   return `$${value.toFixed(4)}`;
 }
 
+function getRiskBadgeClass(score: number): string {
+  if (score >= 90) return "border-red-800/70 bg-red-950/60 text-red-300";
+  if (score >= 70) return "border-orange-800/70 bg-orange-950/60 text-orange-300";
+  if (score >= 40) return "border-amber-800/70 bg-amber-950/60 text-amber-300";
+  return "border-neutral-700 bg-neutral-900 text-neutral-300";
+}
+
 const STATUS_STYLES: Record<string, string> = {
   running: "border-sky-800/70 bg-sky-950/60 text-sky-300",
   success: "border-emerald-800/70 bg-emerald-950/60 text-emerald-300",
@@ -43,16 +51,31 @@ export default async function RunsPage() {
 
   const project = await ensureUserProject(session.user.id);
 
-  const latestRuns = await db
-    .select()
-    .from(runs)
-    .where(eq(runs.projectId, project.id))
-    .orderBy(desc(runs.startedAt))
-    .limit(50);
+  const [latestRuns, incidentCountRows] = await Promise.all([
+    db
+      .select()
+      .from(runs)
+      .where(eq(runs.projectId, project.id))
+      .orderBy(desc(runs.startedAt))
+      .limit(50),
+    db
+      .select({
+        runId: incidents.runId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(incidents)
+      .where(eq(incidents.projectId, project.id))
+      .groupBy(incidents.runId),
+  ]);
+
+  const incidentCountMap = new Map<string, number>();
+  for (const row of incidentCountRows) {
+    incidentCountMap.set(row.runId, row.count);
+  }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-foreground">
             <PlayCircle className="h-5 w-5 text-neutral-400" />
@@ -64,6 +87,7 @@ export default async function RunsPage() {
             .
           </p>
         </div>
+        <AutoRefresh intervalMs={3000} />
       </div>
 
       <div className="overflow-hidden rounded-xl border border-border bg-card">
@@ -94,6 +118,8 @@ export default async function RunsPage() {
                 <tr className="border-b border-border bg-neutral-900/40 text-xs font-medium text-muted-foreground">
                   <th className="px-4 py-3">Agent</th>
                   <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Risk</th>
+                  <th className="px-4 py-3 text-right">Incidents</th>
                   <th className="px-4 py-3">Started</th>
                   <th className="px-4 py-3 text-right">Duration</th>
                   <th className="px-4 py-3 text-right">Tokens</th>
@@ -108,6 +134,7 @@ export default async function RunsPage() {
                     "border-neutral-800 bg-neutral-900 text-neutral-300";
                   const mode = (run.metadata as { mode?: unknown } | null)
                     ?.mode;
+                  const incidentCount = incidentCountMap.get(run.id) ?? 0;
 
                   return (
                     <tr
@@ -149,6 +176,40 @@ export default async function RunsPage() {
                           >
                             {run.status}
                           </span>
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <Link
+                          href={`/dashboard/runs/${run.id}`}
+                          className="block"
+                        >
+                          {run.riskScore > 0 ? (
+                            <span
+                              className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-xs font-medium tabular-nums ${getRiskBadgeClass(
+                                run.riskScore
+                              )}`}
+                            >
+                              {run.riskScore}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              —
+                            </span>
+                          )}
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums">
+                        <Link
+                          href={`/dashboard/runs/${run.id}`}
+                          className="block"
+                        >
+                          {incidentCount > 0 ? (
+                            <span className="inline-flex items-center rounded-full border border-red-800/70 bg-red-950/60 px-2 py-0.5 text-xs font-medium text-red-300">
+                              {incidentCount}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">0</span>
+                          )}
                         </Link>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">

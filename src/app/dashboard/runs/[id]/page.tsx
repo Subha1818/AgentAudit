@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
-import { ArrowLeft, Clock, Coins, Cpu } from "lucide-react";
+import { and, asc, desc, eq } from "drizzle-orm";
+import { AlertTriangle, ArrowLeft, Clock, Coins, Cpu } from "lucide-react";
 import { auth } from "@/auth";
 import { db } from "@/db";
-import { events, runs } from "@/db/schema";
+import { events, incidents, runs } from "@/db/schema";
 import { ensureUserProject } from "@/lib/projects";
+import { AutoRefresh } from "@/components/auto-refresh";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,36 @@ function formatDurationMs(ms: number | null): string {
   if (ms < 1000) return `${ms}ms`;
   return `${(ms / 1000).toFixed(2)}s`;
 }
+
+function getRiskBorderAndChip(score: number): {
+  borderClass: string;
+  chipClass: string;
+} | null {
+  if (score <= 0) return null;
+  if (score >= 90) {
+    return {
+      borderClass: "border-l-4 border-l-red-500 bg-red-950/10",
+      chipClass: "border-red-800/70 bg-red-950/60 text-red-300",
+    };
+  }
+  if (score >= 70) {
+    return {
+      borderClass: "border-l-4 border-l-orange-500 bg-orange-950/10",
+      chipClass: "border-orange-800/70 bg-orange-950/60 text-orange-300",
+    };
+  }
+  return {
+    borderClass: "border-l-4 border-l-amber-500 bg-amber-950/10",
+    chipClass: "border-amber-800/70 bg-amber-950/60 text-amber-300",
+  };
+}
+
+const SEVERITY_BADGE: Record<string, string> = {
+  low: "border-neutral-700 bg-neutral-900 text-neutral-300",
+  medium: "border-amber-800/70 bg-amber-950/60 text-amber-300",
+  high: "border-orange-800/70 bg-orange-950/60 text-orange-300",
+  critical: "border-red-800/70 bg-red-950/60 text-red-300",
+};
 
 const EVENT_TYPE_STYLES: Record<string, string> = {
   run_start: "border-neutral-700 bg-neutral-900 text-neutral-300",
@@ -69,11 +100,18 @@ export default async function RunDetailPage({
     notFound();
   }
 
-  const runEvents = await db
-    .select()
-    .from(events)
-    .where(eq(events.runId, run.id))
-    .orderBy(asc(events.createdAt));
+  const [runEvents, runIncidents] = await Promise.all([
+    db
+      .select()
+      .from(events)
+      .where(eq(events.runId, run.id))
+      .orderBy(asc(events.createdAt), asc(events.id)),
+    db
+      .select()
+      .from(incidents)
+      .where(eq(incidents.runId, run.id))
+      .orderBy(desc(incidents.createdAt)),
+  ]);
 
   const runStatusStyle =
     RUN_STATUS_STYLES[run.status] ??
@@ -83,17 +121,20 @@ export default async function RunDetailPage({
   return (
     <div className="space-y-6">
       <div>
-        <Link
-          href="/dashboard/runs"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Runs
-        </Link>
+        <div className="flex items-center justify-between">
+          <Link
+            href="/dashboard/runs"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Runs
+          </Link>
+          <AutoRefresh intervalMs={3000} />
+        </div>
 
         <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl font-bold tracking-tight text-foreground">
                 {run.agentName}
               </h1>
@@ -110,6 +151,11 @@ export default async function RunDetailPage({
               {mode === "live" && (
                 <span className="inline-flex items-center rounded-full border border-emerald-800/70 bg-emerald-950/60 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
                   live
+                </span>
+              )}
+              {run.riskScore > 0 && (
+                <span className="inline-flex items-center rounded-full border border-red-800/70 bg-red-950/60 px-2.5 py-0.5 font-mono text-xs font-medium text-red-300">
+                  Risk {run.riskScore}
                 </span>
               )}
             </div>
@@ -135,6 +181,44 @@ export default async function RunDetailPage({
         </div>
       </div>
 
+      {/* Incident Banner */}
+      {runIncidents.length > 0 && (
+        <div className="rounded-xl border border-red-900/70 bg-red-950/20 p-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-red-200">
+            <AlertTriangle className="h-4 w-4 text-red-400" />
+            <span>
+              {runIncidents.length} Incident
+              {runIncidents.length === 1 ? "" : "s"} Detected in This Run
+            </span>
+          </div>
+          <div className="mt-3 space-y-2">
+            {runIncidents.map((inc) => (
+              <Link
+                key={inc.id}
+                href={`/dashboard/incidents/${inc.id}`}
+                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-800/80 bg-neutral-950/60 px-3 py-2 text-xs transition-colors hover:border-neutral-700"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase ${
+                      SEVERITY_BADGE[inc.severity] ?? SEVERITY_BADGE.low
+                    }`}
+                  >
+                    {inc.severity}
+                  </span>
+                  <span className="truncate font-medium text-neutral-100">
+                    {inc.title}
+                  </span>
+                </div>
+                <span className="shrink-0 capitalize text-muted-foreground">
+                  {inc.status}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Events List */}
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         <div className="flex items-center justify-between border-b border-border bg-neutral-900/40 px-4 py-3">
@@ -155,9 +239,13 @@ export default async function RunDetailPage({
                 "border-neutral-800 bg-neutral-900 text-neutral-300";
               const totalEventTokens =
                 (evt.tokensIn ?? 0) + (evt.tokensOut ?? 0);
+              const riskHighlight = getRiskBorderAndChip(evt.riskScore);
 
               return (
-                <div key={evt.id} className="space-y-3 p-4">
+                <div
+                  key={evt.id}
+                  className={`space-y-3 p-4 ${riskHighlight?.borderClass ?? ""}`}
+                >
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-2.5">
                       <span className="w-6 font-mono text-xs text-muted-foreground">
@@ -174,6 +262,13 @@ export default async function RunDetailPage({
                       {evt.model && (
                         <span className="rounded bg-neutral-900 px-2 py-0.5 font-mono text-[11px] text-neutral-400">
                           {evt.model}
+                        </span>
+                      )}
+                      {riskHighlight && (
+                        <span
+                          className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-[11px] font-medium ${riskHighlight.chipClass}`}
+                        >
+                          Risk {evt.riskScore}
                         </span>
                       )}
                     </div>

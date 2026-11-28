@@ -1,5 +1,8 @@
 import { redirect } from "next/navigation";
+import { and, eq, sql } from "drizzle-orm";
 import { auth } from "@/auth";
+import { db } from "@/db";
+import { incidents } from "@/db/schema";
 import { ensureUserProject } from "@/lib/projects";
 import { Sidebar } from "@/components/sidebar";
 
@@ -15,9 +18,24 @@ export default async function DashboardLayout({
 
   const project = await ensureUserProject(session.user.id);
 
+  let openIncidentsCount = 0;
+  try {
+    const [countRow] = await db
+      .select({
+        count: sql<number>`count(*)::int`,
+      })
+      .from(incidents)
+      .where(
+        and(eq(incidents.projectId, project.id), eq(incidents.status, "open"))
+      );
+    openIncidentsCount = countRow?.count ?? 0;
+  } catch {
+    openIncidentsCount = 0;
+  }
+
   return (
     <div className="flex min-h-screen bg-background">
-      <Sidebar user={session.user} />
+      <Sidebar user={session.user} openIncidentsCount={openIncidentsCount} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 items-center justify-between border-b border-border bg-card/20 px-6 backdrop-blur">
           <div className="text-sm font-medium text-muted-foreground">

@@ -117,6 +117,7 @@ export const runs = pgTable(
     totalCostUsd: numeric("total_cost_usd", { precision: 12, scale: 6 })
       .default("0")
       .notNull(),
+    riskScore: integer("risk_score").default(0).notNull(),
     metadata: jsonb("metadata"),
   },
   (table) => [index("runs_project_started_idx").on(table.projectId, table.startedAt)]
@@ -182,10 +183,16 @@ export const incidents = pgTable(
     status: text("status", { enum: ["open", "resolved"] })
       .notNull()
       .default("open"),
+    dedupeKey: text("dedupe_key").notNull(),
+    evidence: jsonb("evidence").$type<string[]>().default([]).notNull(),
     aiSummary: text("ai_summary"),
+    resolvedAt: timestamp("resolved_at", { mode: "date" }),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
   },
-  (table) => [index("incidents_project_status_idx").on(table.projectId, table.status)]
+  (table) => [
+    index("incidents_project_status_idx").on(table.projectId, table.status),
+    uniqueIndex("incidents_run_dedupe_idx").on(table.runId, table.dedupeKey),
+  ]
 );
 
 export const approvals = pgTable("approvals", {

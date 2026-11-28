@@ -30,9 +30,10 @@ interface SidebarProps {
     email?: string | null;
     image?: string | null;
   };
+  openIncidentsCount?: number;
 }
 
-export function Sidebar({ user }: SidebarProps) {
+export function Sidebar({ user, openIncidentsCount = 0 }: SidebarProps) {
   const pathname = usePathname();
   const initials = (user.name || user.email || "U")
     .slice(0, 2)
@@ -64,27 +65,36 @@ export function Sidebar({ user }: SidebarProps) {
               ? pathname === "/dashboard"
               : pathname.startsWith(item.href);
           const Icon = item.icon;
+          const showIncidentBadge =
+            item.name === "Incidents" && openIncidentsCount > 0;
 
           return (
             <Link
               key={item.name}
               href={item.href}
               className={cn(
-                "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                "flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition-colors",
                 isActive
                   ? "bg-accent font-semibold text-accent-foreground"
                   : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
               )}
             >
-              <Icon className="h-4 w-4" />
-              <span>{item.name}</span>
+              <span className="flex items-center gap-3">
+                <Icon className="h-4 w-4" />
+                <span>{item.name}</span>
+              </span>
+              {showIncidentBadge && (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full border border-red-800/80 bg-red-950/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-red-300">
+                  {openIncidentsCount}
+                </span>
+              )}
             </Link>
           );
         })}
       </div>
 
       {/* User Profile & Sign Out */}
-      <div className="border-t border-border p-4 space-y-3">
+      <div className="space-y-3 border-t border-border p-4">
         <div className="flex items-center gap-3">
           {user.image ? (
             // eslint-disable-next-line @next/next/no-img-element

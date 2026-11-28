@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { events, runs } from "@/db/schema";
 import { authenticateApiKey } from "@/lib/api-auth";
-import { evaluateEvent } from "@/lib/detection";
+import { evaluateRun } from "@/lib/detection";
 import { calculateCost } from "@/lib/pricing";
 import { redactSecrets } from "@/lib/redact";
 
@@ -137,29 +137,26 @@ export async function POST(request: Request) {
     let duplicates = 0;
 
     if (body.events.length > 0) {
-      const rowsToInsert = await Promise.all(
-        body.events.map(async (evt) => {
-          const cost = calculateCost(evt.model, evt.tokensIn, evt.tokensOut);
-          const { riskScore } = await evaluateEvent(evt, existingRun);
+      const rowsToInsert = body.events.map((evt) => {
+        const cost = calculateCost(evt.model, evt.tokensIn, evt.tokensOut);
 
-          return {
-            runId: body.runId,
-            projectId: authResult.projectId,
-            type: evt.type,
-            name: evt.name,
-            model: evt.model ?? null,
-            clientEventId: evt.id,
-            input: evt.input !== undefined ? redactSecrets(evt.input) : null,
-            output: evt.output !== undefined ? redactSecrets(evt.output) : null,
-            durationMs: evt.durationMs ?? null,
-            tokensIn: evt.tokensIn ?? null,
-            tokensOut: evt.tokensOut ?? null,
-            costUsd: cost.toFixed(6),
-            riskScore,
-            createdAt: evt.timestamp ? new Date(evt.timestamp) : new Date(),
-          };
-        })
-      );
+        return {
+          runId: body.runId,
+          projectId: authResult.projectId,
+          type: evt.type,
+          name: evt.name,
+          model: evt.model ?? null,
+          clientEventId: evt.id,
+          input: evt.input !== undefined ? redactSecrets(evt.input) : null,
+          output: evt.output !== undefined ? redactSecrets(evt.output) : null,
+          durationMs: evt.durationMs ?? null,
+          tokensIn: evt.tokensIn ?? null,
+          tokensOut: evt.tokensOut ?? null,
+          costUsd: cost.toFixed(6),
+          riskScore: 0,
+          createdAt: evt.timestamp ? new Date(evt.timestamp) : new Date(),
+        };
+      });
 
       const inserted = await db
         .insert(events)
@@ -208,6 +205,12 @@ export async function POST(request: Request) {
         endedAt: nextEndedAt,
       })
       .where(eq(runs.id, body.runId));
+
+    try {
+      await evaluateRun(body.runId, authResult.projectId);
+    } catch (detectionError) {
+      console.error("Detection evaluation failed:", detectionError);
+    }
 
     return NextResponse.json({
       accepted,

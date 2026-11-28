@@ -1,67 +1,216 @@
-import { AlertTriangle, ShieldAlert } from "lucide-react";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { and, desc, eq } from "drizzle-orm";
+import { AlertTriangle, CheckCircle2, RotateCcw } from "lucide-react";
+import { auth } from "@/auth";
+import { db } from "@/db";
+import { incidents, runs } from "@/db/schema";
+import { ensureUserProject } from "@/lib/projects";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { reopenIncident, resolveIncident } from "./actions";
 
-export default function IncidentsPage() {
-  const dummyIncidents = [
-    {
-      id: "inc_019",
-      severity: "High",
-      agent: "FinancialAssistant",
-      title: "Attempted unapproved fund transfer execution",
-      status: "Triggered Halt Rule",
-      time: "15 mins ago",
-    },
-    {
-      id: "inc_018",
-      severity: "Medium",
-      agent: "WebScraper-Agent",
-      title: "Potential recursive loop detected (25 identical tool invocations)",
-      status: "Throttled",
-      time: "1 hour ago",
-    },
+export const dynamic = "force-dynamic";
+
+const SEVERITY_BADGE: Record<string, string> = {
+  low: "border-neutral-700 bg-neutral-900 text-neutral-300",
+  medium: "border-amber-800/70 bg-amber-950/60 text-amber-300",
+  high: "border-orange-800/70 bg-orange-950/60 text-orange-300",
+  critical: "border-red-800/70 bg-red-950/60 text-red-300",
+};
+
+export default async function IncidentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    redirect("/");
+  }
+
+  const project = await ensureUserProject(session.user.id);
+  const { status: rawFilter } = await searchParams;
+  const filter =
+    rawFilter === "resolved" || rawFilter === "all" ? rawFilter : "open";
+
+  const whereClause =
+    filter === "all"
+      ? eq(incidents.projectId, project.id)
+      : and(
+          eq(incidents.projectId, project.id),
+          eq(incidents.status, filter)
+        );
+
+  const rows = await db
+    .select({
+      id: incidents.id,
+      runId: incidents.runId,
+      type: incidents.type,
+      severity: incidents.severity,
+      title: incidents.title,
+      status: incidents.status,
+      createdAt: incidents.createdAt,
+      agentName: runs.agentName,
+    })
+    .from(incidents)
+    .leftJoin(runs, eq(incidents.runId, runs.id))
+    .where(whereClause)
+    .orderBy(desc(incidents.createdAt))
+    .limit(100);
+
+  const tabs = [
+    { key: "open", label: "Open" },
+    { key: "resolved", label: "Resolved" },
+    { key: "all", label: "All" },
   ];
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-foreground">
-          <AlertTriangle className="h-6 w-6 text-amber-400" /> Incidents
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Triaged policy breaches, infinite loops, and guardrail anomalies.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-foreground">
+            <AlertTriangle className="h-5 w-5 text-neutral-400" />
+            Incidents
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Detected policy violations, loops, sensitive data accesses, and
+            exfiltration chains.
+          </p>
+        </div>
+        <AutoRefresh intervalMs={3000} />
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
-        <div className="border-b border-border bg-neutral-900/40 p-4">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Active Anomalies
-          </span>
-        </div>
-        <div className="divide-y divide-border">
-          {dummyIncidents.map((inc) => (
-            <div
-              key={inc.id}
-              className="flex items-center justify-between p-4 hover:bg-neutral-900/30"
+      {/* Filter Tabs */}
+      <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-neutral-900/50 p-1">
+        {tabs.map((tab) => {
+          const active = filter === tab.key;
+          return (
+            <Link
+              key={tab.key}
+              href={`/dashboard/incidents?status=${tab.key}`}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                active
+                  ? "bg-accent text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
-              <div className="flex items-start gap-4">
-                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-foreground">{inc.title}</span>
-                    <span className="rounded border border-red-900 bg-red-950 px-2 py-0.5 text-xs font-medium text-red-400">
-                      {inc.severity}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
-                    <span>Agent: {inc.agent}</span>
-                    <span>Status: {inc.status}</span>
-                    <span>{inc.time}</span>
-                  </div>
-                </div>
-              </div>
+              {tab.label}
+            </Link>
+          );
+        })}
+      </div>
+
+      {/* Table */}
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        {rows.length === 0 ? (
+          <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-neutral-800 bg-neutral-900 text-neutral-400">
+              <CheckCircle2 className="h-5 w-5" />
             </div>
-          ))}
-        </div>
+            <h2 className="mt-4 text-sm font-semibold text-foreground">
+              No {filter === "all" ? "" : filter} incidents
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              All monitored agent activity looks clean for this filter.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-border bg-neutral-900/40 text-xs font-medium text-muted-foreground">
+                  <th className="px-4 py-3">Severity</th>
+                  <th className="px-4 py-3">Title</th>
+                  <th className="px-4 py-3">Agent</th>
+                  <th className="px-4 py-3">Run</th>
+                  <th className="px-4 py-3">Time</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {rows.map((inc) => {
+                  const sevBadge =
+                    SEVERITY_BADGE[inc.severity] ?? SEVERITY_BADGE.low;
+
+                  return (
+                    <tr
+                      key={inc.id}
+                      className="transition-colors hover:bg-neutral-900/40"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <span
+                          className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-medium uppercase ${sevBadge}`}
+                        >
+                          {inc.severity}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Link
+                          href={`/dashboard/incidents/${inc.id}`}
+                          className="font-medium text-foreground hover:underline"
+                        >
+                          {inc.title}
+                        </Link>
+                        <div className="font-mono text-[11px] text-muted-foreground">
+                          {inc.type}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-neutral-300">
+                        {inc.agentName ?? "Unknown"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">
+                        <Link
+                          href={`/dashboard/runs/${inc.runId}`}
+                          className="text-muted-foreground hover:text-foreground hover:underline"
+                        >
+                          {inc.runId.slice(0, 8)}...
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
+                        {new Date(inc.createdAt).toLocaleString()}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${
+                            inc.status === "resolved"
+                              ? "border-neutral-800 bg-neutral-900 text-neutral-400"
+                              : "border-amber-800/60 bg-amber-950/40 text-amber-300"
+                          }`}
+                        >
+                          {inc.status}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        {inc.status === "open" ? (
+                          <form action={resolveIncident.bind(null, inc.id)}>
+                            <button
+                              type="submit"
+                              className="inline-flex items-center gap-1 rounded-md border border-neutral-700 bg-neutral-900 px-2.5 py-1 text-xs font-medium text-neutral-200 transition-colors hover:bg-neutral-800"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                              Resolve
+                            </button>
+                          </form>
+                        ) : (
+                          <form action={reopenIncident.bind(null, inc.id)}>
+                            <button
+                              type="submit"
+                              className="inline-flex items-center gap-1 rounded-md border border-neutral-800 bg-transparent px-2.5 py-1 text-xs font-medium text-neutral-400 transition-colors hover:bg-neutral-900 hover:text-neutral-200"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              Reopen
+                            </button>
+                          </form>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );
