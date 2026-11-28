@@ -1,11 +1,13 @@
+import { cache } from "react";
 import { and, eq, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { approvals } from "@/db/schema";
 
 /**
  * Marks any pending approvals for a project whose expiresAt has passed as expired.
+ * Wrapped in React cache() so layout and page only run this query once per request.
  */
-export async function expireStaleApprovals(projectId: string): Promise<void> {
+export const expireStaleApprovals = cache(async (projectId: string): Promise<void> => {
   await db
     .update(approvals)
     .set({ status: "expired", decidedAt: new Date() })
@@ -16,4 +18,4 @@ export async function expireStaleApprovals(projectId: string): Promise<void> {
         lt(approvals.expiresAt, new Date())
       )
     );
-}
+});

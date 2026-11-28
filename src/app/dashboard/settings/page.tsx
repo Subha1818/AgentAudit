@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { apiKeys, policies } from "@/db/schema";
 import { getProject, getSession } from "@/lib/session";
 import { ApiKeysManager } from "@/components/api-keys-manager";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/submit-button";
 import {
   createPolicy,
   deletePolicy,
@@ -115,9 +115,9 @@ export default async function SettingsPage() {
                 <option value="block">block</option>
               </select>
             </div>
-            <Button type="submit" size="sm" className="h-8">
+            <SubmitButton size="sm" className="h-8" pendingText="Adding...">
               <Plus className="mr-1 h-3.5 w-3.5" /> Add
-            </Button>
+            </SubmitButton>
           </form>
 
           {/* Policies Table */}
@@ -172,14 +172,14 @@ export default async function SettingsPage() {
                             </option>
                             <option value="block">block</option>
                           </select>
-                          <Button
-                            type="submit"
+                          <SubmitButton
                             size="sm"
                             variant="outline"
                             className="h-6 px-2 text-[11px]"
+                            pendingText="Saving..."
                           >
                             Save
-                          </Button>
+                          </SubmitButton>
                         </form>
                       </td>
                       <td className="px-3 py-2.5">
@@ -252,9 +252,9 @@ export default async function SettingsPage() {
                 placeholder="e.g. 0.50"
                 className="w-48 rounded-md border border-neutral-800 bg-neutral-900 px-3 py-1.5 font-mono text-xs text-foreground placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none"
               />
-              <Button type="submit" size="sm" variant="outline">
+              <SubmitButton size="sm" variant="outline" pendingText="Saving...">
                 Save limit
-              </Button>
+              </SubmitButton>
             </form>
           </div>
         </div>

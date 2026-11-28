@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 interface AutoRefreshProps {
@@ -10,6 +10,7 @@ interface AutoRefreshProps {
 export function AutoRefresh({ intervalMs = 15000 }: AutoRefreshProps) {
   const router = useRouter();
   const [isVisible, setIsVisible] = useState(true);
+  const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
     const updateVisibility = () => {
@@ -27,7 +28,9 @@ export function AutoRefresh({ intervalMs = 15000 }: AutoRefreshProps) {
     if (!isVisible) return;
 
     const id = setInterval(() => {
-      router.refresh();
+      startTransition(() => {
+        router.refresh();
+      });
     }, intervalMs);
 
     return () => clearInterval(id);
@@ -44,7 +47,11 @@ export function AutoRefresh({ intervalMs = 15000 }: AutoRefreshProps) {
     >
       <span
         className={`h-2 w-2 rounded-full ${
-          isVisible ? "animate-pulse bg-emerald-500" : "bg-neutral-500"
+          isPending
+            ? "animate-ping bg-sky-400"
+            : isVisible
+              ? "animate-pulse bg-emerald-500"
+              : "bg-neutral-500"
         }`}
       />
       <span>{isVisible ? "Live" : "Paused"}</span>
