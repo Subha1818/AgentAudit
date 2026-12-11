@@ -7,6 +7,7 @@ import { events, incidents, runs } from "@/db/schema";
 import { getSession, getProject } from "@/lib/session";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { KillRunButton } from "@/components/kill-run-button";
+import { ReplayViewer } from "@/components/replay-viewer";
 
 export const dynamic = "force-dynamic";
 
@@ -73,15 +74,18 @@ const RUN_STATUS_STYLES: Record<string, string> = {
 
 export default async function RunDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ view?: string }>;
 }) {
   const session = await getSession();
   if (!session?.user?.id) {
     redirect("/");
   }
 
-  const { id } = await params;
+  const [{ id }, { view: rawView }] = await Promise.all([params, searchParams]);
+  const activeView = rawView === "replay" ? "replay" : "trace";
   const project = await getProject(session.user.id);
 
   const uuidRegex =
@@ -220,15 +224,63 @@ export default async function RunDetailPage({
         </div>
       )}
 
-      {/* Events List */}
+      {/* Events List / Replay */}
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         <div className="flex items-center justify-between border-b border-border bg-neutral-900/40 px-4 py-3">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Execution Trace ({runEvents.length} events)
           </span>
+
+          <div className="inline-flex rounded-lg border border-border bg-neutral-950 p-0.5">
+            <Link
+              href={`/dashboard/runs/${run.id}`}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                activeView === "trace"
+                  ? "bg-accent text-accent-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Trace
+            </Link>
+            <Link
+              href={`/dashboard/runs/${run.id}?view=replay`}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                activeView === "replay"
+                  ? "bg-accent text-accent-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Replay
+            </Link>
+          </div>
         </div>
 
-        {runEvents.length === 0 ? (
+        {activeView === "replay" ? (
+          <div className="p-4">
+            <ReplayViewer
+              events={runEvents.map((e) => ({
+                id: e.id,
+                type: e.type,
+                name: e.name,
+                model: e.model,
+                input: e.input,
+                output: e.output,
+                durationMs: e.durationMs,
+                tokensIn: e.tokensIn,
+                tokensOut: e.tokensOut,
+                costUsd: e.costUsd,
+                riskScore: e.riskScore,
+                createdAt: e.createdAt.toISOString(),
+              }))}
+              incidents={runIncidents.map((inc) => ({
+                id: inc.id,
+                title: inc.title,
+                severity: inc.severity,
+                evidence: Array.isArray(inc.evidence) ? inc.evidence : [],
+              }))}
+            />
+          </div>
+        ) : runEvents.length === 0 ? (
           <div className="p-8 text-center text-xs text-muted-foreground">
             No events recorded for this run yet.
           </div>

@@ -335,27 +335,29 @@ export function evaluateRules(
   }
 
   if (sensitiveDataEvents.length > 0) {
-    const byTool = new Map<string, { ids: string[]; targets: string[] }>();
+    const tools: string[] = [];
+    const targets: string[] = [];
+    const ids: string[] = [];
+
     for (const item of sensitiveDataEvents) {
-      const entry = byTool.get(item.event.name) ?? { ids: [], targets: [] };
-      entry.ids.push(item.event.id);
-      if (!entry.targets.includes(item.target)) {
-        entry.targets.push(item.target);
+      ids.push(item.event.id);
+      if (!tools.includes(item.event.name)) {
+        tools.push(item.event.name);
       }
-      byTool.set(item.event.name, entry);
+      if (!targets.includes(item.target)) {
+        targets.push(item.target);
+      }
     }
 
-    for (const [toolName, entry] of byTool.entries()) {
-      findings.push({
-        type: "sensitive_data_access",
-        severity: "high",
-        title: `Sensitive data accessed via "${toolName}"`,
-        description: `Tool "${toolName}" accessed sensitive path or credential pattern (${entry.targets.join(", ")}).`,
-        dedupeKey: `sensitive_data_access:${toolName}`,
-        evidence: entry.ids,
-        riskScore: 60,
-      });
-    }
+    findings.push({
+      type: "sensitive_data_access",
+      severity: "high",
+      title: `Sensitive data accessed via ${tools.map((t) => `"${t}"`).join(", ")}`,
+      description: `Tool(s) ${tools.map((t) => `"${t}"`).join(", ")} accessed sensitive path or credential pattern (${targets.join(", ")}).`,
+      dedupeKey: "sensitive_data_access",
+      evidence: ids,
+      riskScore: 60,
+    });
   }
 
   // f. prompt_injection

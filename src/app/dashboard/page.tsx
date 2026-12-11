@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { db } from "@/db";
 import { incidents, runs } from "@/db/schema";
+import { bucketSpendOverTime, computeCostSummary } from "@/lib/costs";
 import { getSession, getProject } from "@/lib/session";
 import { AutoRefresh } from "@/components/auto-refresh";
 
@@ -45,12 +46,14 @@ export default async function DashboardPage() {
 
   const project = await getProject(session.user.id);
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const since7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
   const [
     [runs24hStats],
     [incidentStats],
     recentIncidents,
     recentRuns,
+    runs7d,
   ] = await Promise.all([
     db
       .select({
@@ -88,7 +91,24 @@ export default async function DashboardPage() {
       .where(eq(runs.projectId, project.id))
       .orderBy(desc(runs.startedAt))
       .limit(5),
+    db
+      .select({
+        id: runs.id,
+        agentName: runs.agentName,
+        status: runs.status,
+        startedAt: runs.startedAt,
+        totalTokens: runs.totalTokens,
+        totalCostUsd: runs.totalCostUsd,
+      })
+      .from(runs)
+      .where(
+        and(eq(runs.projectId, project.id), gte(runs.startedAt, since7d))
+      ),
   ]);
+
+  const spendBuckets7d = bucketSpendOverTime(runs7d, "7d");
+  const spendSummary7d = computeCostSummary(runs7d);
+  const maxSparkSpend = Math.max(...spendBuckets7d.map((b) => b.spendUsd), 0);
 
   const totalRuns24h = runs24hStats?.totalRuns ?? 0;
   const failedRuns24h = runs24hStats?.failedRuns ?? 0;
@@ -177,6 +197,60 @@ export default async function DashboardPage() {
           );
         })}
       </div>
+
+      {/* Spend, last 7 days sparkline */}
+      <Link
+        href="/dashboard/costs?range=7d"
+        className="group flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5 transition-colors hover:border-neutral-700 sm:flex-row sm:items-center"
+      >
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <span>Spend, last 7 days</span>
+            <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:opacity-100" />
+          </div>
+          <div className="flex items-baseline gap-3">
+            <span className="font-mono text-xl font-bold tabular-nums text-foreground">
+              {formatCost(spendSummary7d.totalSpendUsd)}
+            </span>
+            <span className="font-mono text-xs text-muted-foreground">
+              {spendSummary7d.totalTokens.toLocaleString()} tokens &middot;{" "}
+              {spendSummary7d.totalRuns} runs
+            </span>
+          </div>
+        </div>
+
+        <svg
+          viewBox="0 0 140 36"
+          className="h-9 w-36 shrink-0"
+          role="img"
+          aria-label="Spend last 7 days sparkline"
+        >
+          {spendBuckets7d.map((bucket, idx) => {
+            const ratio =
+              maxSparkSpend > 0 ? bucket.spendUsd / maxSparkSpend : 0;
+            const h = bucket.spendUsd > 0 ? Math.max(4, Math.round(ratio * 30)) : 2;
+            const x = idx * 20 + 2;
+            const y = 34 - h;
+            return (
+              <rect
+                key={bucket.key}
+                x={x}
+                y={y}
+                width="14"
+                height={h}
+                rx="2"
+                className={
+                  bucket.spendUsd > 0
+                    ? "fill-emerald-500/80"
+                    : bucket.runs > 0
+                      ? "fill-sky-500/40"
+                      : "fill-neutral-800"
+                }
+              />
+            );
+          })}
+        </svg>
+      </Link>
 
       {/* Recent Incidents & Recent Runs */}
       <div className="grid gap-6 lg:grid-cols-2">

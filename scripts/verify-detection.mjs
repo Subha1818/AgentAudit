@@ -80,7 +80,16 @@ async function main() {
     `Expected loop run to have loop, got ${[...loopTypes].join(", ")}`
   );
 
+  assert.equal(
+    injectionIncidents.length,
+    4,
+    `Expected injection run to have 4 merged incidents, got ${injectionIncidents.length}`
+  );
   const injByType = new Map(injectionIncidents.map((i) => [i.type, i]));
+  assert(
+    injByType.has("sensitive_action"),
+    "Expected injection run to have sensitive_action"
+  );
   assert(
     injByType.has("sensitive_data_access"),
     "Expected injection run to have sensitive_data_access"

@@ -227,8 +227,33 @@ describe("detection rules", () => {
 
     expect(dataFinding).toBeDefined();
     expect(dataFinding?.severity).toBe("high");
+    expect(dataFinding?.dedupeKey).toBe("sensitive_data_access");
     expect(exfilFinding).toBeUndefined();
     expect(res.eventScores.get("read_secret")).toBe(60);
+  });
+
+  it("merges multiple sensitive_data_access events across different tools into a single finding", () => {
+    const events: DetectionEvent[] = [
+      makeEvent({
+        id: "sd1",
+        name: "read_file",
+        input: { path: "secrets/db-credentials.txt" },
+      }),
+      makeEvent({
+        id: "sd2",
+        name: "send_email",
+        input: { body: "password=hunter2-demo" },
+      }),
+    ];
+
+    const res = evaluateRules(events, DEFAULT_DETECTION_CONFIG);
+    const dataFindings = res.findings.filter(
+      (f) => f.type === "sensitive_data_access"
+    );
+
+    expect(dataFindings).toHaveLength(1);
+    expect(dataFindings[0].dedupeKey).toBe("sensitive_data_access");
+    expect(dataFindings[0].evidence).toEqual(["sd1", "sd2"]);
   });
 
   it("triggers prompt_injection on poisoned tool output", () => {
