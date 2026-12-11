@@ -61,6 +61,13 @@ export function PendingApprovalsList({
           When an agent attempts a guarded action, it will pause and appear here
           in real time.
         </p>
+        <p className="mt-2 text-xs text-neutral-400">
+          Start the Prompt-injection scenario from{" "}
+          <Link href="/dashboard/runs" className="text-sky-400 hover:underline">
+            Runs
+          </Link>{" "}
+          to see an approval request.
+        </p>
       </div>
     );
   }

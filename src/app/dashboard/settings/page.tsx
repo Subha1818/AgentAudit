@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { asc, desc, eq } from "drizzle-orm";
 import { Settings, Shield, Trash2, Plus, DollarSign } from "lucide-react";
 import { db } from "@/db";
@@ -6,6 +7,7 @@ import { apiKeys, policies } from "@/db/schema";
 import { getProject, getSession } from "@/lib/session";
 import { getInvestigatorDisplayConfig } from "@/lib/llm/client";
 import { ApiKeysManager } from "@/components/api-keys-manager";
+import { IntegrationCard } from "@/components/integration-card";
 import { InvestigatorSettings } from "@/components/investigator-settings";
 import { SubmitButton } from "@/components/submit-button";
 import {
@@ -26,6 +28,10 @@ export default async function SettingsPage() {
 
   const project = await getProject(session.user.id);
   const investigatorCfg = getInvestigatorDisplayConfig();
+  const hdrs = await headers();
+  const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "127.0.0.1:3000";
+  const proto = hdrs.get("x-forwarded-proto") ?? (host.startsWith("127.0.0.1") ? "http" : "https");
+  const requestOrigin = `${proto}://${host}`;
 
   const [keys, projectPolicies] = await Promise.all([
     db
@@ -61,6 +67,8 @@ export default async function SettingsPage() {
 
       <div className="space-y-6">
         <ApiKeysManager initialKeys={keys} projectName={project.name} />
+
+        <IntegrationCard origin={requestOrigin} />
 
         {/* Policies Section */}
         <div className="rounded-xl border border-border bg-card p-6 space-y-5">

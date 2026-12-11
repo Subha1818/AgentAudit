@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { CheckSquare } from "lucide-react";
 import { db } from "@/db";
 import { approvals, runs, users } from "@/db/schema";
 import { expireStaleApprovals } from "@/lib/approvals";
+import { advanceDemoRun, filterDemoRunIds } from "@/lib/demo/driver";
 import { getProject, getSession } from "@/lib/session";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { PendingApprovalsList } from "@/components/pending-approvals-list";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const DECISION_BADGE: Record<string, string> = {
   approved: "border-emerald-800/70 bg-emerald-950/60 text-emerald-300",
@@ -26,7 +29,21 @@ export default async function ApprovalsPage() {
   const project = await getProject(session.user.id);
 
   // Lazily expire any pending approvals whose expiresAt has passed
-  await expireStaleApprovals(project.id);
+  const expiredRunIds = await expireStaleApprovals(project.id);
+  if (expiredRunIds.length > 0) {
+    const demoRunIds = await filterDemoRunIds(project.id, expiredRunIds);
+    if (demoRunIds.length > 0) {
+      after(async () => {
+        for (const runId of demoRunIds) {
+          try {
+            await advanceDemoRun(runId, project.id);
+          } catch (err) {
+            console.error("Failed to advance expired demo run:", err);
+          }
+        }
+      });
+    }
+  }
 
   const [pendingRows, historyRows] = await Promise.all([
     db

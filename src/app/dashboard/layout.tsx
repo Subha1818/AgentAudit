@@ -1,10 +1,14 @@
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { approvals, incidents } from "@/db/schema";
 import { getSession, getProject } from "@/lib/session";
 import { expireStaleApprovals } from "@/lib/approvals";
+import { advanceDemoRun, filterDemoRunIds } from "@/lib/demo/driver";
 import { Sidebar } from "@/components/sidebar";
+
+export const maxDuration = 60;
 
 export default async function DashboardLayout({
   children,
@@ -21,7 +25,21 @@ export default async function DashboardLayout({
   let openIncidentsCount = 0;
   let pendingApprovalsCount = 0;
   try {
-    await expireStaleApprovals(project.id);
+    const expiredRunIds = await expireStaleApprovals(project.id);
+    if (expiredRunIds.length > 0) {
+      const demoRunIds = await filterDemoRunIds(project.id, expiredRunIds);
+      if (demoRunIds.length > 0) {
+        after(async () => {
+          for (const runId of demoRunIds) {
+            try {
+              await advanceDemoRun(runId, project.id);
+            } catch (err) {
+              console.error("Failed to advance expired demo run:", err);
+            }
+          }
+        });
+      }
+    }
     const [[incRow], [apprRow]] = await Promise.all([
       db
         .select({

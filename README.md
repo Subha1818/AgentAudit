@@ -139,3 +139,29 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
   ```bash
   npm run format
   ```
+
+---
+
+## Deployment (Vercel + Neon + Google OAuth)
+
+1. **Database (Neon):** Create a Neon PostgreSQL database and copy the pooled connection string (`DATABASE_URL`). Push the schema from your local machine:
+   ```bash
+   npm run db:push
+   ```
+2. **Google OAuth:** In Google Cloud Console → APIs & Services → Credentials, create an OAuth 2.0 Client ID (Web application) and add the authorized redirect URI:
+   ```text
+   https://<your-vercel-domain>/api/auth/callback/google
+   ```
+3. **Deploy to Vercel:** Import the repository in Vercel. Leave the build command as `npm run build` (it works cleanly from `npm ci && npm run build` without building `packages/sdk`).
+4. **Environment Variables on Vercel:**
+   - `DATABASE_URL` — Neon Postgres connection string
+   - `AUTH_SECRET` — random 32+ byte secret (`openssl rand -base64 32`)
+   - `AUTH_GOOGLE_ID` — Google OAuth client ID
+   - `AUTH_GOOGLE_SECRET` — Google OAuth client secret
+   - `INVESTIGATOR_BASE_URL` — e.g. `https://generativelanguage.googleapis.com/v1beta/openai/`
+   - `INVESTIGATOR_API_KEY` — Gemini API key from Google AI Studio
+   - `INVESTIGATOR_MODEL` — e.g. `gemini-3.8-flash`
+   - `INVESTIGATOR_AUTO` — `false` (default; keeps manual "Run investigation" enabled without burning quota on ingest)
+   - Leave `INVESTIGATOR_FALLBACK_*` **unset** on Vercel because local Ollama (`127.0.0.1:11434`) is not reachable from Vercel's serverless runtime.
+5. **Billing Warning:** Never enable billing on your free-tier Gemini API key in Google AI Studio so you cannot incur unexpected charges.
+6. **Health Check:** Verify `GET https://<your-vercel-domain>/api/health` returns `{"ok":true,"db":true,"time":"..."}`.

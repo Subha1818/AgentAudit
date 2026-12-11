@@ -6,8 +6,10 @@ import { db } from "@/db";
 import { incidents, runs } from "@/db/schema";
 import { getSession, getProject } from "@/lib/session";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { DemoRunnerPanel } from "@/components/demo-runner-panel";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 function formatDuration(startedAt: Date, endedAt: Date | null): string {
   if (!endedAt) return "—";
@@ -88,6 +90,8 @@ export default async function RunsPage() {
         </div>
         <AutoRefresh intervalMs={15000} />
       </div>
+
+      <DemoRunnerPanel />
 
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         {latestRuns.length === 0 ? (

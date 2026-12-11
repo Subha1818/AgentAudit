@@ -1,10 +1,26 @@
 "use server";
 
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { approvals, events } from "@/db/schema";
+import { approvals, events, runs } from "@/db/schema";
+import { advanceDemoRun } from "@/lib/demo/driver";
 import { assertProjectOwner } from "@/lib/projects";
+
+function scheduleDemoAdvance(runId: string, projectId: string) {
+  try {
+    after(async () => {
+      try {
+        await advanceDemoRun(runId, projectId);
+      } catch (err) {
+        console.error("Failed to advance demo run:", err);
+      }
+    });
+  } catch {
+    // Ignore outside Next.js request context (e.g. unit tests)
+  }
+}
 
 export async function approveRequest(formData: FormData): Promise<void> {
   const approvalId = String(formData.get("approvalId") ?? "");
@@ -22,7 +38,7 @@ export async function approveRequest(formData: FormData): Promise<void> {
 
   const { userId } = await assertProjectOwner(target.projectId);
 
-  await db
+  const [updated] = await db
     .update(approvals)
     .set({
       status: "approved",
@@ -35,7 +51,24 @@ export async function approveRequest(formData: FormData): Promise<void> {
         eq(approvals.projectId, target.projectId),
         eq(approvals.status, "pending")
       )
-    );
+    )
+    .returning({ id: approvals.id, runId: approvals.runId });
+
+  if (updated) {
+    const [run] = await db
+      .select({ metadata: runs.metadata })
+      .from(runs)
+      .where(eq(runs.id, updated.runId))
+      .limit(1);
+
+    if (
+      run?.metadata &&
+      typeof run.metadata === "object" &&
+      "demo" in run.metadata
+    ) {
+      scheduleDemoAdvance(updated.runId, target.projectId);
+    }
+  }
 
   revalidatePath("/dashboard/approvals");
   revalidatePath("/dashboard", "layout");
@@ -97,6 +130,20 @@ export async function denyRequest(formData: FormData): Promise<void> {
       .onConflictDoNothing({
         target: [events.runId, events.clientEventId],
       });
+
+    const [run] = await db
+      .select({ metadata: runs.metadata })
+      .from(runs)
+      .where(eq(runs.id, updated.runId))
+      .limit(1);
+
+    if (
+      run?.metadata &&
+      typeof run.metadata === "object" &&
+      "demo" in run.metadata
+    ) {
+      scheduleDemoAdvance(updated.runId, target.projectId);
+    }
   }
 
   revalidatePath("/dashboard/approvals");
