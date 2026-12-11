@@ -31,8 +31,10 @@ export interface PromptEventInput {
   output?: unknown;
 }
 
-const MAX_EVENTS_IN_PROMPT = 40;
-const MAX_FIELD_CHARS = 600;
+export const PRIMARY_MAX_EVENTS = 40;
+export const PRIMARY_MAX_FIELD_CHARS = 600;
+export const FALLBACK_MAX_EVENTS = 20;
+export const FALLBACK_MAX_FIELD_CHARS = 300;
 
 export function neutralizeTraceText(text: string): string {
   return text
@@ -40,7 +42,7 @@ export function neutralizeTraceText(text: string): string {
     .replace(/<untrusted_trace/gi, "[untrusted_trace");
 }
 
-function formatAndTruncate(value: unknown): string {
+function formatAndTruncate(value: unknown, maxFieldChars: number): string {
   if (value === null || value === undefined) return "null";
   let raw: string;
   if (typeof value === "string") {
@@ -53,17 +55,18 @@ function formatAndTruncate(value: unknown): string {
     }
   }
   const neutralized = neutralizeTraceText(raw);
-  if (neutralized.length <= MAX_FIELD_CHARS) {
+  if (neutralized.length <= maxFieldChars) {
     return neutralized;
   }
-  return `${neutralized.slice(0, MAX_FIELD_CHARS)}…[truncated]`;
+  return `${neutralized.slice(0, maxFieldChars)}…[truncated]`;
 }
 
 function selectEventIndices(
   events: PromptEventInput[],
-  evidenceIds: string[]
+  evidenceIds: string[],
+  maxEvents: number
 ): number[] {
-  if (events.length <= MAX_EVENTS_IN_PROMPT) {
+  if (events.length <= maxEvents) {
     return events.map((_, i) => i);
   }
 
@@ -80,9 +83,9 @@ function selectEventIndices(
 
   let left = 0;
   let right = events.length - 1;
-  while (selected.size < MAX_EVENTS_IN_PROMPT && left <= right) {
+  while (selected.size < maxEvents && left <= right) {
     selected.add(left);
-    if (selected.size >= MAX_EVENTS_IN_PROMPT) break;
+    if (selected.size >= maxEvents) break;
     selected.add(right);
     left++;
     right--;
@@ -90,7 +93,7 @@ function selectEventIndices(
 
   return Array.from(selected)
     .sort((a, b) => a - b)
-    .slice(0, MAX_EVENTS_IN_PROMPT);
+    .slice(0, maxEvents);
 }
 
 export function formatVerifiedFactsBlock(
@@ -114,8 +117,13 @@ export function buildInvestigationPrompt(
   runInfo: PromptRunInput,
   events: PromptEventInput[],
   approvals: FactsApprovalInput[] = [],
-  precomputedFacts?: OutcomeFacts
+  precomputedFacts?: OutcomeFacts,
+  isFallbackBudget = false
 ): { system: string; user: string; facts: OutcomeFacts } {
+  const maxEvents = isFallbackBudget ? FALLBACK_MAX_EVENTS : PRIMARY_MAX_EVENTS;
+  const maxFieldChars = isFallbackBudget
+    ? FALLBACK_MAX_FIELD_CHARS
+    : PRIMARY_MAX_FIELD_CHARS;
   const facts =
     precomputedFacts ?? computeOutcomeFacts(runInfo, events, approvals);
   const { byEventId } = classifyEventOutcomes(events, approvals);
@@ -141,7 +149,11 @@ export function buildInvestigationPrompt(
     "}",
   ].join("\n");
 
-  const selectedIndices = selectEventIndices(events, incident.evidence ?? []);
+  const selectedIndices = selectEventIndices(
+    events,
+    incident.evidence ?? [],
+    maxEvents
+  );
 
   const traceLines = selectedIndices.map((idx) => {
     const evt = events[idx];
@@ -160,8 +172,8 @@ export function buildInvestigationPrompt(
 
     return [
       `#${stepNum} [${safeType}] ${safeName} (outcome: ${outcomeLabel}${approvalPart}${durPart})`,
-      `  input: ${formatAndTruncate(evt.input)}`,
-      `  output: ${formatAndTruncate(evt.output)}`,
+      `  input: ${formatAndTruncate(evt.input, maxFieldChars)}`,
+      `  output: ${formatAndTruncate(evt.output, maxFieldChars)}`,
     ].join("\n");
   });
 

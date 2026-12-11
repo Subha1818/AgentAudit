@@ -236,11 +236,15 @@ export async function testInvestigatorConnection(): Promise<{
       system: 'Reply ONLY with JSON: {"ok":true}',
       user: "ping",
       maxTokens: 256,
+      jsonSchema: {
+        type: "object",
+        properties: { ok: { type: "boolean" } },
+        required: ["ok"],
+        additionalProperties: false,
+      },
     });
     const latencyMs = Date.now() - started;
-    const suffix = res.fallbackReason
-      ? ` (primary failed: ${res.fallbackReason})`
-      : "";
+    const suffix = res.fallbackReason ? ` (${res.fallbackReason})` : "";
     return {
       ok: true,
       message: `Connected to ${res.provider} (${res.model}) in ${latencyMs}ms${suffix}`,

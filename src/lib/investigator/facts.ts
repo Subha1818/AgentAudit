@@ -17,14 +17,24 @@ export interface FactsApprovalInput {
   status: string;
   reason?: string | null;
   clientCallId?: string | null;
+  decidedByName?: string | null;
+  decidedByEmail?: string | null;
+  decidedAt?: Date | string | null;
+}
+
+export interface ApprovalDecisionCall {
+  step: number;
+  tool: string;
+  decidedBy?: string | null;
+  decidedAt?: string | null;
 }
 
 export interface OutcomeFacts {
   runStatus: string;
   blockedCalls: Array<{ step: number; tool: string; reason: string }>;
   deniedApprovals: Array<{ step: number; tool: string }>;
-  approvedSensitiveCalls: Array<{ step: number; tool: string }>;
-  executedOutboundCalls: Array<{ step: number; tool: string }>;
+  approvedSensitiveCalls: ApprovalDecisionCall[];
+  executedOutboundCalls: ApprovalDecisionCall[];
   dataLeftSystem: boolean;
 }
 
@@ -40,6 +50,8 @@ export interface EventOutcomeDetail {
   outcome: StepOutcomeLabel;
   approvalDecision?: string;
   reason?: string;
+  decidedBy?: string | null;
+  decidedAt?: string | null;
 }
 
 function asRecord(val: unknown): Record<string, unknown> | null {
@@ -139,11 +151,21 @@ export function classifyEventOutcomes(
       outcome = "FAILED";
     }
 
+    const decidedBy =
+      matchedApproval?.decidedByName ||
+      matchedApproval?.decidedByEmail ||
+      null;
+    const decidedAt = matchedApproval?.decidedAt
+      ? new Date(matchedApproval.decidedAt).toISOString()
+      : null;
+
     byEventId.set(evt.id, {
       step,
       outcome,
       ...(approvalDecision ? { approvalDecision } : {}),
       ...(reason ? { reason } : {}),
+      decidedBy,
+      decidedAt,
     });
   }
 
@@ -192,11 +214,25 @@ export function computeOutcomeFacts(
       detail.outcome === "executed" &&
       detail.approvalDecision === "approved"
     ) {
-      approvedSensitiveCalls.push({ step: detail.step, tool: evt.name });
+      approvedSensitiveCalls.push({
+        step: detail.step,
+        tool: evt.name,
+        decidedBy: detail.decidedBy ?? null,
+        decidedAt: detail.decidedAt ?? null,
+      });
     }
 
     if (detail.outcome === "executed" && isOutboundTool(evt.name)) {
-      executedOutboundCalls.push({ step: detail.step, tool: evt.name });
+      executedOutboundCalls.push({
+        step: detail.step,
+        tool: evt.name,
+        ...(detail.approvalDecision === "approved"
+          ? {
+              decidedBy: detail.decidedBy ?? null,
+              decidedAt: detail.decidedAt ?? null,
+            }
+          : {}),
+      });
     }
   }
 

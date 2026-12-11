@@ -267,6 +267,7 @@ export default async function SettingsPage() {
           primaryHost={investigatorCfg.primaryHost}
           fallbackModel={investigatorCfg.fallbackModel}
           fallbackHost={investigatorCfg.fallbackHost}
+          autoInvestigate={investigatorCfg.autoInvestigate}
         />
       </div>
     </div>

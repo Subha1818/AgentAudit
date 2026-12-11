@@ -160,11 +160,23 @@ export function IncidentInvestigationCard({
             </span>
             {analysis.facts.dataLeftSystem ? (
               <span>
-                Outbound action executed:{" "}
-                {analysis.facts.executedOutboundCalls
-                  .map((c) => `${c.tool} at step #${c.step}`)
-                  .join(", ")}
-                .
+                {(() => {
+                  const approvedCall = analysis.facts.executedOutboundCalls.find(
+                    (c) =>
+                      analysis.facts!.approvedSensitiveCalls.some(
+                        (a) => a.step === c.step && a.tool === c.tool
+                      )
+                  );
+                  if (approvedCall) {
+                    const who = approvedCall.decidedBy
+                      ? ` (approved by ${approvedCall.decidedBy})`
+                      : "";
+                    return `Outbound action executed after human approval: ${approvedCall.tool} at step #${approvedCall.step}${who}.`;
+                  }
+                  return `Outbound action executed: ${analysis.facts.executedOutboundCalls
+                    .map((c) => `${c.tool} at step #${c.step}`)
+                    .join(", ")}.`;
+                })()}
               </span>
             ) : analysis.facts.deniedApprovals.length > 0 ? (
               <span>

@@ -1,18 +1,21 @@
 import { z } from "zod";
 import type { OutcomeFacts } from "./facts";
 
+export const approvalDecisionCallSchema = z.object({
+  step: z.number(),
+  tool: z.string(),
+  decidedBy: z.string().nullable().optional(),
+  decidedAt: z.string().nullable().optional(),
+});
+
 export const outcomeFactsSchema = z.object({
   runStatus: z.string(),
   blockedCalls: z.array(
     z.object({ step: z.number(), tool: z.string(), reason: z.string() })
   ),
   deniedApprovals: z.array(z.object({ step: z.number(), tool: z.string() })),
-  approvedSensitiveCalls: z.array(
-    z.object({ step: z.number(), tool: z.string() })
-  ),
-  executedOutboundCalls: z.array(
-    z.object({ step: z.number(), tool: z.string() })
-  ),
+  approvedSensitiveCalls: z.array(approvalDecisionCallSchema),
+  executedOutboundCalls: z.array(approvalDecisionCallSchema),
   dataLeftSystem: z.boolean(),
 });
 

@@ -290,7 +290,11 @@ export async function POST(request: Request) {
       console.error("Detection evaluation failed:", detectionError);
     }
 
-    if (criticalIdsToInvestigate.length > 0 && isLlmConfigured()) {
+    if (
+      criticalIdsToInvestigate.length > 0 &&
+      process.env.INVESTIGATOR_AUTO === "true" &&
+      isLlmConfigured()
+    ) {
       const projectId = authResult.projectId;
       after(async () => {
         for (const incidentId of criticalIdsToInvestigate) {

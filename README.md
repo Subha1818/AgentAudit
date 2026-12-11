@@ -80,6 +80,7 @@ Required environment variables:
 
 Optional AI Investigator environment variables (server-only, OpenAI-compatible):
 
+- `INVESTIGATOR_AUTO`: Set to `"true"` to automatically investigate new critical incidents in the background after ingestion (default: `"false"`; manual "Run investigation" always works)
 - `INVESTIGATOR_BASE_URL`: Base URL for primary LLM (default: `http://127.0.0.1:11434/v1` for local Ollama)
 - `INVESTIGATOR_API_KEY`: API key for primary LLM (default: `ollama`)
 - `INVESTIGATOR_MODEL`: Model name for primary LLM (default: `llama3.2`)

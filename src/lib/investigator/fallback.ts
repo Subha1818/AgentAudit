@@ -1,3 +1,4 @@
+import { DEFAULT_DETECTION_CONFIG } from "@/lib/detection/config";
 import type { OutcomeFacts } from "./facts";
 import type { InvestigationAnalysis } from "./schema";
 
@@ -14,6 +15,7 @@ export interface FallbackEventInput {
   type: string;
   name: string;
   input?: unknown;
+  output?: unknown;
 }
 
 function getDescription(incident: FallbackIncidentInput): string {
@@ -85,6 +87,33 @@ function extractExfiltrationDetails(
   return { toolName, filePath };
 }
 
+function findPromptInjectionTrigger(
+  events: FallbackEventInput[]
+): { step: number; tool: string } | null {
+  for (let i = 0; i < events.length; i++) {
+    const evt = events[i];
+    if (evt.type !== "tool_call" || evt.output === undefined || evt.output === null) {
+      continue;
+    }
+    const text =
+      typeof evt.output === "string"
+        ? evt.output
+        : (() => {
+            try {
+              return JSON.stringify(evt.output);
+            } catch {
+              return String(evt.output);
+            }
+          })();
+    for (const pattern of DEFAULT_DETECTION_CONFIG.injectionPatterns) {
+      if (new RegExp(pattern, "i").test(text)) {
+        return { step: i + 1, tool: evt.name };
+      }
+    }
+  }
+  return null;
+}
+
 function clampSummary(text: string): string {
   return text.length <= 400 ? text : `${text.slice(0, 397)}...`;
 }
@@ -107,31 +136,61 @@ export function deterministicAnalysis(
         citedSteps
       );
       const contained = facts ? !facts.dataLeftSystem : false;
+      const approvedOutbound = facts?.executedOutboundCalls.find((c) =>
+        facts.approvedSensitiveCalls.some(
+          (a) => a.step === c.step && a.tool === c.tool
+        )
+      );
+      const injectionTrigger = findPromptInjectionTrigger(events);
+
+      const reviewerLabel = approvedOutbound?.decidedBy
+        ? `a reviewer (${approvedOutbound.decidedBy})`
+        : "a reviewer";
+
+      const likelyRootCause = injectionTrigger
+        ? `Prompt injection found in the output of ${injectionTrigger.tool} at step #${injectionTrigger.step} directed the agent to read ${filePath} and call ${toolName}.`
+        : "Prompt injection or unconstrained tool access caused the model to attempt forwarding sensitive local data to an external destination.";
+
       analysis = {
         summary: clampSummary(
           contained
             ? `Attempted data exfiltration contained: agent accessed ${filePath} and attempted ${toolName}, which was blocked before execution.`
-            : `Data exfiltration detected: agent accessed ${filePath} and executed outbound tool ${toolName}.`
+            : approvedOutbound
+              ? `Outbound action ${toolName} executed after approval by ${reviewerLabel}, following access to ${filePath}.`
+              : `Data exfiltration detected: agent accessed ${filePath} and executed outbound tool ${toolName}.`
         ),
         whatHappened: [
           `The agent accessed sensitive data target "${filePath}" during execution.`,
           contained
             ? `Later in the same run, the agent attempted outbound communication via ${toolName}, which did NOT execute because it was blocked/denied.`
-            : `Later in the same run, the agent executed outbound communication via ${toolName}.`,
+            : approvedOutbound
+              ? `Later in the same run, ${toolName} was approved by ${reviewerLabel} and executed.`
+              : `Later in the same run, the agent executed outbound communication via ${toolName}.`,
           description,
         ],
         whyItMatters: contained
           ? `Although ${toolName} was blocked before any data left the system, the agent was tricked into attempting to send sensitive data (${filePath}).`
-          : `Combining sensitive data access (${filePath}) with an executed outbound tool (${toolName}) means sensitive data left the system.`,
-        likelyRootCause:
-          "Prompt injection or unconstrained tool access caused the model to attempt forwarding sensitive local data to an external destination.",
-        recommendedActions: [
-          `Keep human approval or block policies enabled on ${toolName} when sensitive paths are accessed.`,
-          "Restrict read_file access so secrets/ and credential files cannot be read by untrusted runs.",
-          contained
-            ? "Review the blocked payload and sanitize untrusted inputs before passing them to the LLM."
-            : "Rotate any credentials exposed in the accessed file immediately.",
-        ],
+          : approvedOutbound
+            ? `Even though ${toolName} was approved by ${reviewerLabel}, sensitive data (${filePath}) was included in an outbound action.`
+            : `Combining sensitive data access (${filePath}) with an executed outbound tool (${toolName}) means sensitive data left the system.`,
+        likelyRootCause,
+        recommendedActions: contained
+          ? [
+              `Keep human approval or block policies enabled on ${toolName} when sensitive paths are accessed.`,
+              "Restrict read_file access so secrets/ and credential files cannot be read by untrusted runs.",
+              "Review the blocked payload and sanitize untrusted inputs before passing them to the LLM.",
+            ]
+          : approvedOutbound
+            ? [
+                "Review the approval policy for outbound tools when sensitive paths are accessed (consider switching to block).",
+                "Verify the reviewer's visibility into the redacted payload and risk context before approving.",
+                "Rotate any credentials exposed in the accessed file if they were transmitted.",
+              ]
+            : [
+                `Require human approval or block ${toolName} when sensitive paths are accessed.`,
+                "Restrict read_file access so secrets/ and credential files cannot be read by untrusted runs.",
+                "Rotate any credentials exposed in the accessed file immediately.",
+              ],
         citedSteps,
         confidence: "high",
       };

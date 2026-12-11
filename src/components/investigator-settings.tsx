@@ -13,6 +13,7 @@ interface InvestigatorSettingsProps {
   primaryHost: string;
   fallbackModel: string | null;
   fallbackHost: string | null;
+  autoInvestigate: boolean;
 }
 
 export function InvestigatorSettings({
@@ -20,6 +21,7 @@ export function InvestigatorSettings({
   primaryHost,
   fallbackModel,
   fallbackHost,
+  autoInvestigate,
 }: InvestigatorSettingsProps) {
   const [isTesting, startTestTransition] = useTransition();
   const [isResetting, startResetTransition] = useTransition();
@@ -72,6 +74,12 @@ export function InvestigatorSettings({
         <div>
           <span className="text-muted-foreground">Primary Host</span>
           <p className="mt-0.5 font-mono text-foreground">{primaryHost}</p>
+        </div>
+        <div>
+          <span className="text-muted-foreground">Auto-investigate</span>
+          <p className="mt-0.5 font-mono text-foreground">
+            {autoInvestigate ? "on" : "off"}
+          </p>
         </div>
         {fallbackModel && fallbackHost && (
           <>

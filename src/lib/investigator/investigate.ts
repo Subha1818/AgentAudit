@@ -1,7 +1,12 @@
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { approvals, events, incidents, runs } from "@/db/schema";
-import { chatJson, LlmUnavailableError, type ChatMessage } from "@/lib/llm/client";
+import { approvals, events, incidents, runs, users } from "@/db/schema";
+import {
+  chatJson,
+  isPrimaryInCooldown,
+  LlmUnavailableError,
+  type ChatMessage,
+} from "@/lib/llm/client";
 import { computeOutcomeFacts } from "./facts";
 import { deterministicAnalysis } from "./fallback";
 import { buildInvestigationPrompt, formatVerifiedFactsBlock } from "./prompt";
@@ -89,8 +94,18 @@ export async function investigateIncident(
       .where(eq(events.runId, incident.runId))
       .orderBy(asc(events.createdAt), asc(events.id)),
     db
-      .select()
+      .select({
+        id: approvals.id,
+        toolName: approvals.toolName,
+        status: approvals.status,
+        reason: approvals.reason,
+        clientCallId: approvals.clientCallId,
+        decidedAt: approvals.decidedAt,
+        decidedByName: users.name,
+        decidedByEmail: users.email,
+      })
       .from(approvals)
+      .leftJoin(users, eq(approvals.decidedBy, users.id))
       .where(eq(approvals.runId, incident.runId))
       .orderBy(asc(approvals.createdAt)),
   ]);
@@ -111,36 +126,49 @@ export async function investigateIncident(
     status: a.status,
     reason: a.reason,
     clientCallId: a.clientCallId,
+    decidedAt: a.decidedAt,
+    decidedByName: a.decidedByName,
+    decidedByEmail: a.decidedByEmail,
   }));
 
   const description = extractDescription(incident.details);
   const facts = computeOutcomeFacts(run, mappedEvents, mappedApprovals);
 
-  const { system, user } = buildInvestigationPrompt(
-    {
-      type: incident.type,
-      severity: incident.severity,
-      title: incident.title,
-      description,
-      evidence: incident.evidence,
-    },
-    {
-      id: incident.runId,
-      agentName: run?.agentName ?? "unknown-agent",
-      goal: extractGoal(run?.metadata),
-      status: run?.status ?? null,
-    },
-    mappedEvents,
-    mappedApprovals,
-    facts
-  );
+  const buildForProvider = (isFallback: boolean) =>
+    buildInvestigationPrompt(
+      {
+        type: incident.type,
+        severity: incident.severity,
+        title: incident.title,
+        description,
+        evidence: incident.evidence,
+      },
+      {
+        id: incident.runId,
+        agentName: run?.agentName ?? "unknown-agent",
+        goal: extractGoal(run?.metadata),
+        status: run?.status ?? null,
+      },
+      mappedEvents,
+      mappedApprovals,
+      facts,
+      isFallback
+    );
+
+  const { system, user } = buildForProvider(isPrimaryInCooldown());
 
   let analysis: InvestigationAnalysis | null = null;
   let usedModel = "rules-engine (fallback)";
   let isRulesEngineFallback = false;
 
   try {
-    const first = await chatJson({ system, user, maxTokens: 1024 });
+    const first = await chatJson({
+      system,
+      user,
+      maxTokens: 1024,
+      buildPromptForProvider: buildForProvider,
+    });
+    const activePrompt = buildForProvider(Boolean(first.usedFallback));
     let lastRawText = first.text;
 
     try {
@@ -148,8 +176,8 @@ export async function investigateIncident(
       usedModel = first.model;
     } catch {
       const repairMessages: ChatMessage[] = [
-        { role: "system", content: system },
-        { role: "user", content: user },
+        { role: "system", content: activePrompt.system },
+        { role: "user", content: activePrompt.user },
         { role: "assistant", content: first.text },
         {
           role: "user",
@@ -158,8 +186,8 @@ export async function investigateIncident(
         },
       ];
       const second = await chatJson({
-        system,
-        user,
+        system: activePrompt.system,
+        user: activePrompt.user,
         messages: repairMessages,
         maxTokens: 1024,
       });
