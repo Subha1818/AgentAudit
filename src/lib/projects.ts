@@ -21,7 +21,7 @@ export async function assertProjectOwner(
     .limit(1);
 
   if (!owned) {
-    throw new Error("Forbidden: project not found or not owned by user");
+    throw new Error("Not found");
   }
 
   return { userId: session.user.id, projectId: owned.id };

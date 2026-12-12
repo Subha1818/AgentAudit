@@ -1,15 +1,13 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
 import {
   ArrowLeft,
   CheckCircle2,
   ExternalLink,
   RotateCcw,
 } from "lucide-react";
-import { db } from "@/db";
-import { events, incidents, runs } from "@/db/schema";
 import { getSession, getProject } from "@/lib/session";
+import { getIncidentForProject } from "@/lib/loaders";
 import {
   IncidentInvestigationCard,
   type StepSummaryItem,
@@ -62,38 +60,16 @@ export default async function IncidentDetailPage({
   const { id } = await params;
   const project = await getProject(session.user.id);
 
-  const uuidRegex =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(id)) {
+  const data = await getIncidentForProject(id, project.id);
+  if (!data) {
     notFound();
   }
-
-  const [incident] = await db
-    .select()
-    .from(incidents)
-    .where(and(eq(incidents.id, id), eq(incidents.projectId, project.id)))
-    .limit(1);
-
-  if (!incident) {
-    notFound();
-  }
-
-  const [run] = await db
-    .select({ id: runs.id, agentName: runs.agentName, status: runs.status })
-    .from(runs)
-    .where(eq(runs.id, incident.runId))
-    .limit(1);
+  const { incident, run, allRunEvents } = data;
 
   const evidenceIds = Array.isArray(incident.evidence)
     ? incident.evidence
     : [];
   const evidenceIdSet = new Set(evidenceIds);
-
-  const allRunEvents = await db
-    .select()
-    .from(events)
-    .where(eq(events.runId, incident.runId))
-    .orderBy(asc(events.createdAt), asc(events.id));
 
   const stepsMap: Record<number, StepSummaryItem> = {};
   const evidenceEventsWithStep: Array<{

@@ -257,8 +257,8 @@ describe("Demo driver & startDemoAction", () => {
   it("startDemoAction rejects non-owners and enforces concurrency/rate limits", async () => {
     const { startDemoAction } = await import("@/app/dashboard/runs/actions");
 
-    mockAssertProjectOwner.mockRejectedValueOnce(new Error("Forbidden"));
-    await expect(startDemoAction("normal", "other-proj")).rejects.toThrow(/Forbidden/i);
+    mockAssertProjectOwner.mockRejectedValueOnce(new Error("Not found"));
+    await expect(startDemoAction("normal", "other-proj")).rejects.toThrow(/Not found/i);
 
     runningCount = 3;
     recentCount = 0;

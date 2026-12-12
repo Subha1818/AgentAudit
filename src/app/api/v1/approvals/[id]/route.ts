@@ -1,18 +1,30 @@
 import { NextResponse } from "next/server";
 import { authenticateApiKey } from "@/lib/api-auth";
+import { withApiErrorHandler } from "@/lib/api-error";
 import { getApprovalStatus } from "@/lib/approvals";
+import {
+  checkApiKeyRateLimit,
+  RATE_LIMIT_APPROVAL_POLL_PER_MIN,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(
-  request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
+export const GET = withApiErrorHandler(
+  "GET /api/v1/approvals/[id]",
+  async (request: Request, context: { params: Promise<{ id: string }> }) => {
     const authResult = await authenticateApiKey(request);
     if (!authResult) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rateLimit = await checkApiKeyRateLimit(
+      authResult.keyId,
+      RATE_LIMIT_APPROVAL_POLL_PER_MIN
+    );
+    if (!rateLimit.allowed) {
+      return rateLimitExceededResponse(rateLimit.retryAfterSec);
     }
 
     const { id } = await context.params;
@@ -29,11 +41,5 @@ export async function GET(
       runStatus: result.data.runStatus,
       reason: result.data.reason,
     });
-  } catch (error) {
-    console.error("Approval poll error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
   }
-}
+);

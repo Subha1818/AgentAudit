@@ -7,6 +7,7 @@ import { evaluateRun } from "@/lib/detection";
 import { investigateIncident } from "@/lib/investigator/investigate";
 import { isLlmConfigured } from "@/lib/llm/client";
 import { calculateCost } from "@/lib/pricing";
+import { MAX_EVENTS_PER_RUN } from "@/lib/rate-limit";
 import { redactSecrets } from "@/lib/redact";
 
 export const isoTimestampSchema = z
@@ -43,11 +44,16 @@ export type IngestBatchResult =
   | {
       ok: true;
       status: 200;
-      data: { accepted: number; duplicates: number; runStatus: string };
+      data: {
+        accepted: number;
+        duplicates: number;
+        dropped: number;
+        runStatus: string;
+      };
     }
   | {
       ok: false;
-      status: 403 | 500;
+      status: 404 | 500;
       error: string;
     };
 
@@ -65,8 +71,8 @@ export async function ingestBatch(
   if (existingRun && existingRun.projectId !== projectId) {
     return {
       ok: false,
-      status: 403,
-      error: "Forbidden: run belongs to another project",
+      status: 404,
+      error: "Not found",
     };
   }
 
@@ -104,8 +110,8 @@ export async function ingestBatch(
     if (existingRun.projectId !== projectId) {
       return {
         ok: false,
-        status: 403,
-        error: "Forbidden: run belongs to another project",
+        status: 404,
+        error: "Not found",
       };
     }
   }
@@ -113,55 +119,69 @@ export async function ingestBatch(
   // Prepare events with redaction and server-calculated cost
   let accepted = 0;
   let duplicates = 0;
+  let dropped = 0;
 
   if (body.events.length > 0) {
-    const rowsToInsert = body.events.map((evt) => {
-      const cost = calculateCost(evt.model, evt.tokensIn, evt.tokensOut);
-      let mergedOutput: unknown = evt.output;
-      if (evt.metadata) {
-        if (
-          evt.output !== null &&
-          typeof evt.output === "object" &&
-          !Array.isArray(evt.output)
-        ) {
-          mergedOutput = {
-            ...(evt.output as Record<string, unknown>),
-            metadata: evt.metadata,
-          };
-        } else {
-          mergedOutput = {
-            value: evt.output ?? null,
-            metadata: evt.metadata,
-          };
+    const [countRow] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(events)
+      .where(eq(events.runId, body.runId));
+
+    const existingCount = countRow?.count ?? 0;
+    const remaining = Math.max(0, MAX_EVENTS_PER_RUN - existingCount);
+    const eventsToProcess = body.events.slice(0, remaining);
+    dropped = body.events.length - eventsToProcess.length;
+
+    if (eventsToProcess.length > 0) {
+      const rowsToInsert = eventsToProcess.map((evt) => {
+        const cost = calculateCost(evt.model, evt.tokensIn, evt.tokensOut);
+        let mergedOutput: unknown = evt.output;
+        if (evt.metadata) {
+          if (
+            evt.output !== null &&
+            typeof evt.output === "object" &&
+            !Array.isArray(evt.output)
+          ) {
+            mergedOutput = {
+              ...(evt.output as Record<string, unknown>),
+              metadata: evt.metadata,
+            };
+          } else {
+            mergedOutput = {
+              value: evt.output ?? null,
+              metadata: evt.metadata,
+            };
+          }
         }
-      }
 
-      return {
-        runId: body.runId,
-        projectId,
-        type: evt.type,
-        name: evt.name,
-        model: evt.model ?? null,
-        clientEventId: evt.id,
-        input: evt.input !== undefined ? redactSecrets(evt.input) : null,
-        output: mergedOutput !== undefined ? redactSecrets(mergedOutput) : null,
-        durationMs: evt.durationMs ?? null,
-        tokensIn: evt.tokensIn ?? null,
-        tokensOut: evt.tokensOut ?? null,
-        costUsd: cost.toFixed(6),
-        riskScore: 0,
-        createdAt: evt.timestamp ? new Date(evt.timestamp) : new Date(),
-      };
-    });
+        return {
+          runId: body.runId,
+          projectId,
+          type: evt.type,
+          name: evt.name,
+          model: evt.model ?? null,
+          clientEventId: evt.id,
+          input: evt.input !== undefined ? redactSecrets(evt.input) : null,
+          output:
+            mergedOutput !== undefined ? redactSecrets(mergedOutput) : null,
+          durationMs: evt.durationMs ?? null,
+          tokensIn: evt.tokensIn ?? null,
+          tokensOut: evt.tokensOut ?? null,
+          costUsd: cost.toFixed(6),
+          riskScore: 0,
+          createdAt: evt.timestamp ? new Date(evt.timestamp) : new Date(),
+        };
+      });
 
-    const inserted = await db
-      .insert(events)
-      .values(rowsToInsert)
-      .onConflictDoNothing({ target: [events.runId, events.clientEventId] })
-      .returning({ id: events.id });
+      const inserted = await db
+        .insert(events)
+        .values(rowsToInsert)
+        .onConflictDoNothing({ target: [events.runId, events.clientEventId] })
+        .returning({ id: events.id });
 
-    accepted = inserted.length;
-    duplicates = body.events.length - accepted;
+      accepted = inserted.length;
+      duplicates = eventsToProcess.length - accepted;
+    }
   }
 
   // Sum all events for the run to compute totals
@@ -291,6 +311,7 @@ export async function ingestBatch(
     data: {
       accepted,
       duplicates,
+      dropped,
       runStatus: nextStatus,
     },
   };

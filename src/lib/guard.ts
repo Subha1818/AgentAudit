@@ -1,9 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { approvals, events, incidents, policies, runs } from "@/db/schema";
 import { evaluateRules, type DetectionEvent } from "@/lib/detection/rules";
 import { evaluateGuard } from "@/lib/policy/evaluate";
+import { MAX_PENDING_APPROVALS_PER_PROJECT } from "@/lib/rate-limit";
 import { redactSecrets } from "@/lib/redact";
 
 export const guardBodySchema = z.object({
@@ -29,7 +30,7 @@ export type GuardToolCallResult =
     }
   | {
       ok: false;
-      status: 403 | 500;
+      status: 404 | 500;
       error: string;
     };
 
@@ -47,8 +48,8 @@ export async function guardToolCall(
   if (run && run.projectId !== projectId) {
     return {
       ok: false,
-      status: 403,
-      error: "Forbidden: run belongs to another project",
+      status: 404,
+      error: "Not found",
     };
   }
 
@@ -80,8 +81,8 @@ export async function guardToolCall(
     if (run.projectId !== projectId) {
       return {
         ok: false,
-        status: 403,
-        error: "Forbidden: run belongs to another project",
+        status: 404,
+        error: "Not found",
       };
     }
   }
@@ -279,8 +280,33 @@ export async function guardToolCall(
     };
   }
 
+  // Check pending approval cap for this project before creating a new pending approval
+  const now = new Date();
+  const [pendingCountRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.projectId, projectId),
+        eq(approvals.status, "pending"),
+        or(isNull(approvals.expiresAt), gt(approvals.expiresAt, now))
+      )
+    );
+
+  if ((pendingCountRow?.count ?? 0) >= MAX_PENDING_APPROVALS_PER_PROJECT) {
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        decision: "block",
+        reason: `Project pending approval limit (${MAX_PENDING_APPROVALS_PER_PROJECT}) reached`,
+        riskScore: 80,
+      },
+    };
+  }
+
   // require_approval -> upsert pending approval (expires in 10 minutes)
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
   await db
     .insert(approvals)
     .values({

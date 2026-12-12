@@ -42,7 +42,7 @@ export type GetApprovalStatusResult =
     }
   | {
       ok: false;
-      status: 400 | 403 | 404;
+      status: 400 | 404;
       error: string;
     };
 
@@ -74,16 +74,8 @@ export async function getApprovalStatus(
     .where(eq(approvals.id, approvalId))
     .limit(1);
 
-  if (!row) {
-    return { ok: false, status: 404, error: "Approval not found" };
-  }
-
-  if (row.projectId !== projectId) {
-    return {
-      ok: false,
-      status: 403,
-      error: "Forbidden: approval belongs to another project",
-    };
+  if (!row || row.projectId !== projectId) {
+    return { ok: false, status: 404, error: "Not found" };
   }
 
   let status = row.status;

@@ -261,3 +261,18 @@ export const approvals = pgTable(
     ),
   ]
 );
+
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    keyId: uuid("key_id")
+      .notNull()
+      .references(() => apiKeys.id, { onDelete: "cascade" }),
+    windowStart: timestamp("window_start", { mode: "date" }).notNull(),
+    count: integer("count").default(0).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.keyId, table.windowStart] }),
+    index("rate_limits_window_start_idx").on(table.windowStart),
+  ]
+);

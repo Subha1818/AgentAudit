@@ -1,10 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, asc, desc, eq } from "drizzle-orm";
 import { AlertTriangle, ArrowLeft, Clock, Coins, Cpu } from "lucide-react";
-import { db } from "@/db";
-import { events, incidents, runs } from "@/db/schema";
 import { getSession, getProject } from "@/lib/session";
+import { getRunForProject } from "@/lib/loaders";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { KillRunButton } from "@/components/kill-run-button";
 import { ReplayViewer } from "@/components/replay-viewer";
@@ -88,34 +86,11 @@ export default async function RunDetailPage({
   const activeView = rawView === "replay" ? "replay" : "trace";
   const project = await getProject(session.user.id);
 
-  const uuidRegex =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(id)) {
+  const data = await getRunForProject(id, project.id);
+  if (!data) {
     notFound();
   }
-
-  const [run] = await db
-    .select()
-    .from(runs)
-    .where(and(eq(runs.id, id), eq(runs.projectId, project.id)))
-    .limit(1);
-
-  if (!run) {
-    notFound();
-  }
-
-  const [runEvents, runIncidents] = await Promise.all([
-    db
-      .select()
-      .from(events)
-      .where(eq(events.runId, run.id))
-      .orderBy(asc(events.createdAt), asc(events.id)),
-    db
-      .select()
-      .from(incidents)
-      .where(eq(incidents.runId, run.id))
-      .orderBy(desc(incidents.createdAt)),
-  ]);
+  const { run, events: runEvents, incidents: runIncidents } = data;
 
   const runStatusStyle =
     RUN_STATUS_STYLES[run.status] ??

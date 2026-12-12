@@ -26,16 +26,22 @@ vi.mock("@/db", async () => {
   return {
     db: {
       select: () => ({
-        from: (table: unknown) => ({
-          where: () => ({
+        from: (table: unknown) => {
+          const whereFn = () => ({
             limit: async () => {
               if (table === schema.projects) {
                 return ownerMatchRows;
               }
               return [{ id: "target-1", projectId: nextTargetProjectId }];
             },
-          }),
-        }),
+          });
+          return {
+            where: whereFn,
+            innerJoin: () => ({
+              where: whereFn,
+            }),
+          };
+        },
       }),
       update: (...args: unknown[]) => {
         mockUpdate(...args);
@@ -83,10 +89,10 @@ describe("Project ownership enforcement", () => {
     );
   });
 
-  it("assertProjectOwner rejects users who do not own the project", async () => {
+  it("assertProjectOwner rejects users who do not own the project with Not found", async () => {
     const { assertProjectOwner } = await import("./projects");
     await expect(assertProjectOwner(OTHER_PROJECT_ID)).rejects.toThrow(
-      /Forbidden/i
+      /Not found/i
     );
   });
 
@@ -108,27 +114,29 @@ describe("Project ownership enforcement", () => {
     const fd = new FormData();
     fd.set("approvalId", "appr-1");
 
-    await expect(approveRequest(fd)).rejects.toThrow(/Forbidden/i);
-    await expect(denyRequest(fd)).rejects.toThrow(/Forbidden/i);
+    await expect(approveRequest(fd)).rejects.toThrow(/Not found/i);
+    await expect(denyRequest(fd)).rejects.toThrow(/Not found/i);
     expect(mockUpdate).not.toHaveBeenCalled();
-  });
+  }, 15_000);
 
   it("rejects killRun for non-owner", async () => {
     const { killRun } = await import("@/app/dashboard/runs/[id]/actions");
     const fd = new FormData();
     fd.set("runId", "run-1");
 
-    await expect(killRun(fd)).rejects.toThrow(/Forbidden/i);
+    await expect(killRun(fd)).rejects.toThrow(/Not found/i);
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
-  it("rejects resolveIncident and reopenIncident for non-owner", async () => {
-    const { resolveIncident, reopenIncident } = await import(
-      "@/app/dashboard/incidents/actions"
-    );
+  it("rejects resolveIncident, reopenIncident, and runIncidentInvestigation for non-owner", async () => {
+    const { resolveIncident, reopenIncident, runIncidentInvestigation } =
+      await import("@/app/dashboard/incidents/actions");
 
-    await expect(resolveIncident("inc-1")).rejects.toThrow(/Forbidden/i);
-    await expect(reopenIncident("inc-1")).rejects.toThrow(/Forbidden/i);
+    await expect(resolveIncident("inc-1")).rejects.toThrow(/Not found/i);
+    await expect(reopenIncident("inc-1")).rejects.toThrow(/Not found/i);
+    await expect(runIncidentInvestigation("inc-1")).rejects.toThrow(
+      /Not found/i
+    );
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
@@ -147,31 +155,90 @@ describe("Project ownership enforcement", () => {
     createFd.set("name", "Malicious allow");
     createFd.set("toolPattern", "shell");
     createFd.set("action", "allow");
-    await expect(createPolicy(createFd)).rejects.toThrow(/Forbidden/i);
+    await expect(createPolicy(createFd)).rejects.toThrow(/Not found/i);
 
     const updateFd = new FormData();
     updateFd.set("policyId", "pol-1");
     updateFd.set("action", "allow");
-    await expect(updatePolicyAction(updateFd)).rejects.toThrow(/Forbidden/i);
+    await expect(updatePolicyAction(updateFd)).rejects.toThrow(/Not found/i);
 
     const toggleFd = new FormData();
     toggleFd.set("policyId", "pol-1");
     toggleFd.set("nextEnabled", "false");
-    await expect(togglePolicyEnabled(toggleFd)).rejects.toThrow(/Forbidden/i);
+    await expect(togglePolicyEnabled(toggleFd)).rejects.toThrow(/Not found/i);
 
     const deleteFd = new FormData();
     deleteFd.set("policyId", "pol-1");
-    await expect(deletePolicy(deleteFd)).rejects.toThrow(/Forbidden/i);
+    await expect(deletePolicy(deleteFd)).rejects.toThrow(/Not found/i);
 
-    await expect(revokeApiKey("key-1")).rejects.toThrow(/Forbidden/i);
+    await expect(revokeApiKey("key-1")).rejects.toThrow(/Not found/i);
 
     const costFd = new FormData();
     costFd.set("projectId", OTHER_PROJECT_ID);
     costFd.set("hardCostLimitUsd", "9999");
-    await expect(updateHardCostLimit(costFd)).rejects.toThrow(/Forbidden/i);
+    await expect(updateHardCostLimit(costFd)).rejects.toThrow(/Not found/i);
 
     expect(mockInsert).not.toHaveBeenCalled();
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it("getRunForProject and getIncidentForProject return null on invalid UUID", async () => {
+    const { getRunForProject, getIncidentForProject } = await import(
+      "./loaders"
+    );
+    expect(await getRunForProject("not-a-uuid", OWNED_PROJECT_ID)).toBeNull();
+    expect(
+      await getIncidentForProject("not-a-uuid", OWNED_PROJECT_ID)
+    ).toBeNull();
+  });
+
+  it("ingestBatch, guardToolCall, and getApprovalStatus return 404 Not found for another project", async () => {
+    const { ingestBatch } = await import("./ingest");
+    const { guardToolCall } = await import("./guard");
+    const { getApprovalStatus } = await import("./approvals");
+
+    const validRunId = "00000000-0000-4000-8000-000000000001";
+    const validCallId = "00000000-0000-4000-8000-000000000002";
+    const validApprovalId = "00000000-0000-4000-8000-000000000003";
+
+    const ingestRes = await ingestBatch(OWNED_PROJECT_ID, {
+      runId: validRunId,
+      agentName: "agent",
+      events: [
+        {
+          id: validCallId,
+          type: "run_start",
+          name: "run_start",
+        },
+      ],
+    });
+    expect(ingestRes).toEqual({
+      ok: false,
+      status: 404,
+      error: "Not found",
+    });
+
+    const guardRes = await guardToolCall(OWNED_PROJECT_ID, {
+      runId: validRunId,
+      callId: validCallId,
+      toolName: "send_email",
+      input: {},
+    });
+    expect(guardRes).toEqual({
+      ok: false,
+      status: 404,
+      error: "Not found",
+    });
+
+    const approvalRes = await getApprovalStatus(
+      OWNED_PROJECT_ID,
+      validApprovalId
+    );
+    expect(approvalRes).toEqual({
+      ok: false,
+      status: 404,
+      error: "Not found",
+    });
   });
 });

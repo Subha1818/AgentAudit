@@ -133,6 +133,20 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function parseRetryAfterMs(headers: Headers, fallbackMs: number): number {
+  const raw = headers.get("retry-after");
+  if (!raw) return fallbackMs;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(seconds * 1000, 60_000);
+  }
+  const dateMs = Date.parse(raw);
+  if (!Number.isNaN(dateMs)) {
+    return Math.min(Math.max(0, dateMs - Date.now()), 60_000);
+  }
+  return fallbackMs;
+}
+
 const MAX_BATCH_SIZE = 50;
 const MAX_RETRIES = 3;
 const BASE_BACKOFF_MS = 200;
@@ -446,8 +460,13 @@ export class AgentAudit {
           return this.handleGuardFailure(toolName, "Invalid AgentAudit API key");
         }
 
-        if (res.status >= 500 && attempt < MAX_RETRIES) {
-          await sleep(BASE_BACKOFF_MS * Math.pow(2, attempt));
+        if ((res.status === 429 || res.status >= 500) && attempt < MAX_RETRIES) {
+          const backoffMs = BASE_BACKOFF_MS * Math.pow(2, attempt);
+          const delayMs =
+            res.status === 429
+              ? parseRetryAfterMs(res.headers, backoffMs)
+              : backoffMs;
+          await sleep(delayMs);
           continue;
         }
 
@@ -511,6 +530,19 @@ export class AgentAudit {
         }
 
         if (!res.ok) {
+          if (res.status === 429) {
+            const delayMs = Math.max(
+              0,
+              Math.min(
+                parseRetryAfterMs(res.headers, APPROVAL_POLL_INTERVAL_MS),
+                deadline - Date.now()
+              )
+            );
+            if (delayMs > 0) {
+              await sleep(delayMs);
+            }
+            continue;
+          }
           if (this.debug) {
             console.warn(
               `[AgentAudit] Approval poll returned HTTP ${res.status}`
@@ -646,9 +678,14 @@ export class AgentAudit {
           return;
         }
 
-        if (res.status >= 500) {
+        if (res.status === 429 || res.status >= 500) {
           if (attempt < MAX_RETRIES) {
-            await sleep(BASE_BACKOFF_MS * Math.pow(2, attempt));
+            const backoffMs = BASE_BACKOFF_MS * Math.pow(2, attempt);
+            const delayMs =
+              res.status === 429
+                ? parseRetryAfterMs(res.headers, backoffMs)
+                : backoffMs;
+            await sleep(delayMs);
             continue;
           }
           if (this.debug) {

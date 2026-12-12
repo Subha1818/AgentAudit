@@ -1,15 +1,30 @@
 import { NextResponse } from "next/server";
 import { authenticateApiKey } from "@/lib/api-auth";
+import { withApiErrorHandler } from "@/lib/api-error";
 import { guardBodySchema, guardToolCall } from "@/lib/guard";
+import {
+  checkApiKeyRateLimit,
+  RATE_LIMIT_GUARD_PER_MIN,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request) {
-  try {
+export const POST = withApiErrorHandler(
+  "POST /api/v1/guard",
+  async (request: Request) => {
     const authResult = await authenticateApiKey(request);
     if (!authResult) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rateLimit = await checkApiKeyRateLimit(
+      authResult.keyId,
+      RATE_LIMIT_GUARD_PER_MIN
+    );
+    if (!rateLimit.allowed) {
+      return rateLimitExceededResponse(rateLimit.retryAfterSec);
     }
 
     let jsonBody: unknown;
@@ -36,11 +51,5 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json(result.data);
-  } catch (error) {
-    console.error("Guard error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
   }
-}
+);
