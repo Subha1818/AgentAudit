@@ -94,3 +94,51 @@
     @apply bg-background text-foreground antialiased;
   }
 }
+
+@keyframes terminal-line-1 {
+  0%, 4% { opacity: 0; transform: translateY(4px); }
+  8%, 88% { opacity: 1; transform: translateY(0); }
+  94%, 100% { opacity: 0; transform: translateY(0); }
+}
+
+@keyframes terminal-line-2 {
+  0%, 20% { opacity: 0; transform: translateY(4px); }
+  25%, 88% { opacity: 1; transform: translateY(0); }
+  94%, 100% { opacity: 0; transform: translateY(0); }
+}
+
+@keyframes terminal-line-3 {
+  0%, 38% { opacity: 0; transform: translateY(4px); }
+  43%, 88% { opacity: 1; transform: translateY(0); }
+  94%, 100% { opacity: 0; transform: translateY(0); }
+}
+
+@keyframes terminal-line-4 {
+  0%, 56% { opacity: 0; transform: translateY(4px); }
+  61%, 88% { opacity: 1; transform: translateY(0); }
+  94%, 100% { opacity: 0; transform: translateY(0); }
+}
+
+.terminal-anim-1 {
+  animation: terminal-line-1 10s ease-in-out infinite;
+}
+.terminal-anim-2 {
+  animation: terminal-line-2 10s ease-in-out infinite;
+}
+.terminal-anim-3 {
+  animation: terminal-line-3 10s ease-in-out infinite;
+}
+.terminal-anim-4 {
+  animation: terminal-line-4 10s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .terminal-anim-1,
+  .terminal-anim-2,
+  .terminal-anim-3,
+  .terminal-anim-4 {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
