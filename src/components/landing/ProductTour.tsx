@@ -55,9 +55,10 @@ export function ProductTour() {
     const sec = sectionRef.current;
     if (!sec) return;
     const H = window.innerHeight;
+    const secTop = sec.getBoundingClientRect().top + window.scrollY;
     window.scrollTo({
       top:
-        sec.offsetTop +
+        secTop +
         (index * 0.34 + 0.02) * (sec.offsetHeight - H) +
         (index ? 4 : 0),
     });

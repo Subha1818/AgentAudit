@@ -11,19 +11,39 @@ export function LandingNav({
   signInAction: () => Promise<void>;
 }) {
   const [squeezed, setSqueezed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     const onScroll = () => {
-      setSqueezed(window.scrollY > 48);
+      const nextSqueezed = window.scrollY > 80;
+      setSqueezed(nextSqueezed);
+      if (!nextSqueezed) setExpanded(false);
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  const navClass = [
+    squeezed ? "squeezed" : "",
+    expanded ? "expanded" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <nav aria-label="Main" className={squeezed ? "squeezed" : undefined}>
+    <nav aria-label="Main" className={navClass || undefined}>
       <b className="serif-wordmark">AgentAudit</b>
+      {squeezed && (
+        <button
+          type="button"
+          className="nav-menu-btn"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? "Close" : "Menu"}
+        </button>
+      )}
       <a href="#story">How it works</a>
       <a href="#faq">Questions</a>
       {isSignedIn ? (

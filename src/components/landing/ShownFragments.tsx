@@ -17,6 +17,7 @@ export function SpendBarsFragment() {
     <div className="frag" aria-label="Spend bars by day">
       <div className="frag-head">
         <span>7d spend · $4.18</span>
+        <span className="frag-sample">Sample data</span>
         <span className="frag-warn">wasted $1.12</span>
       </div>
       <div className="bars">

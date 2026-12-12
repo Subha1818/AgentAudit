@@ -32,7 +32,8 @@ export function LiveClock() {
       for (const el of els) {
         const startVal = Number(el.dataset.scene);
         if (Number.isNaN(startVal)) continue;
-        const top = Math.max(0, el.offsetTop - vh * 0.25);
+        const elTop = el.getBoundingClientRect().top + sy;
+        const top = Math.max(0, elTop - vh * 0.25);
         anchors.push({
           scrollY: el.dataset.scene === "0" ? 0 : top,
           scene: startVal,
@@ -41,7 +42,7 @@ export function LiveClock() {
           const endVal = Number(el.dataset.sceneEnd);
           if (!Number.isNaN(endVal)) {
             anchors.push({
-              scrollY: Math.max(top + 1, el.offsetTop + el.offsetHeight - vh),
+              scrollY: Math.max(top + 1, elTop + el.offsetHeight - vh),
               scene: endVal,
             });
           }

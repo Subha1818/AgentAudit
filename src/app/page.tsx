@@ -1,18 +1,32 @@
 import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { auth } from "@/auth";
 import { signInWithGoogle } from "@/lib/auth-actions";
 import { ShaderBackground } from "@/components/landing/ShaderBackground";
 import { LandingNav } from "@/components/landing/LandingNav";
 import { LiveClock } from "@/components/landing/LiveClock";
-import { ProductTour } from "@/components/landing/ProductTour";
-import { ConnectTerminal } from "@/components/landing/ConnectTerminal";
-import {
-  ReplayScrubberFragment,
-  SpendBarsFragment,
-} from "@/components/landing/ShownFragments";
-import { FaqAccordion } from "@/components/landing/FaqAccordion";
 import "./landing.css";
+
+const ProductTour = dynamic(() =>
+  import("@/components/landing/ProductTour").then((m) => m.ProductTour)
+);
+const ConnectTerminal = dynamic(() =>
+  import("@/components/landing/ConnectTerminal").then((m) => m.ConnectTerminal)
+);
+const SpendBarsFragment = dynamic(() =>
+  import("@/components/landing/ShownFragments").then(
+    (m) => m.SpendBarsFragment
+  )
+);
+const ReplayScrubberFragment = dynamic(() =>
+  import("@/components/landing/ShownFragments").then(
+    (m) => m.ReplayScrubberFragment
+  )
+);
+const FaqAccordion = dynamic(() =>
+  import("@/components/landing/FaqAccordion").then((m) => m.FaqAccordion)
+);
 
 export const metadata: Metadata = {
   title: "AgentAudit: see what your agents do",
@@ -277,9 +291,6 @@ export default async function HomePage() {
 
       {/* 10. Footer (First light) */}
       <footer data-scene="6.0">
-        <div className="footer-wordmark" aria-hidden="true">
-          AgentAudit
-        </div>
         <div className="footer-meta" data-calm="true">
           <div>
             <span>Built by Team PARALLAX</span>
@@ -301,8 +312,11 @@ export default async function HomePage() {
                 <button type="submit">Sign in</button>
               </form>
             )}
-            <a href="#faq">FAQ</a>
+            <a href="#faq">Questions</a>
           </div>
+        </div>
+        <div className="footer-wordmark" aria-hidden="true">
+          AgentAudit
         </div>
       </footer>
     </div>

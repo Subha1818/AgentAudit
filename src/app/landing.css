@@ -1,7 +1,7 @@
 .landing-root {
   --bg: #04060a;
   --ink: #f3eee6;
-  --dim: #c6c0b6;
+  --dim: #dcd6cc;
   --line: #ffffff1f;
   --g: #00e5a0;
   --a: #ffb020;
@@ -63,7 +63,7 @@ body {
 .landing-root .faq-q {
   font-family: var(--serif);
   font-weight: 400;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 
 .landing-root p,
@@ -109,9 +109,29 @@ body {
 }
 
 .landing-root nav.squeezed {
-  gap: 18px;
-  padding: 5px 5px 5px 18px;
-  background: #080c12e0;
+  gap: 14px;
+  padding: 5px 6px 5px 16px;
+  background: #080c12e6;
+}
+
+.landing-root nav.squeezed:not(.expanded):not(:hover) a:not(.btn) {
+  display: none;
+}
+
+.landing-root .nav-menu-btn {
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.landing-root .nav-menu-btn:hover {
+  color: var(--ink);
+  border-color: #ffffff40;
 }
 
 .landing-root nav b {
@@ -172,7 +192,9 @@ body {
   border-radius: 999px;
   background: #080c12cc;
   backdrop-filter: blur(12px);
-  font: 12px var(--mono);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
 
@@ -729,13 +751,21 @@ body {
 .landing-root .frag-head {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 10px;
   font-size: 13px;
   color: var(--dim);
   margin-bottom: 14px;
 }
 
+.landing-root .frag-sample {
+  font-size: 12px;
+  color: var(--dim);
+  opacity: 0.85;
+}
+
 .landing-root .frag-warn {
-  color: var(--r);
+  color: #ff8596;
 }
 
 .landing-root .bars {
@@ -766,12 +796,16 @@ body {
 .landing-root .bar-fill {
   width: 100%;
   border-radius: 4px 4px 0 0;
-  background: var(--g);
-  opacity: 0.78;
+  background-color: rgba(0, 229, 160, 0.16);
+  background-image: radial-gradient(rgba(0, 229, 160, 0.85) 1.2px, transparent 1.2px);
+  background-size: 5px 5px;
+  border: 1px solid rgba(0, 229, 160, 0.45);
 }
 
 .landing-root .bar-fill.wasted {
-  background: var(--r);
+  background-color: rgba(255, 110, 130, 0.16);
+  background-image: radial-gradient(rgba(255, 110, 130, 0.88) 1.2px, transparent 1.2px);
+  border-color: rgba(255, 110, 130, 0.48);
 }
 
 .landing-root .outcome-strip {
@@ -963,7 +997,9 @@ body {
   align-items: center;
   gap: 16px;
   padding: 22px 0;
-  font-size: clamp(22px, 2.3vw, 30px);
+  font-size: 32px;
+  letter-spacing: 0;
+  line-height: 1.15;
   text-align: left;
   cursor: pointer;
 }
@@ -982,21 +1018,23 @@ body {
 
 /* 10. Footer */
 .landing-root footer {
-  min-height: 70vh;
+  min-height: 75vh;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: 10vh 7vw 90px;
-  gap: 32px;
+  padding: 12vh 5vw 72px;
+  gap: 28px;
 }
 
 .landing-root .footer-wordmark {
   font-family: var(--serif);
-  font-size: clamp(64px, 16vw, 220px);
-  line-height: 0.9;
-  letter-spacing: -0.03em;
-  color: transparent;
-  -webkit-text-stroke: 1.5px #f3eee680;
+  width: 100%;
+  text-align: center;
+  font-size: clamp(54px, 19vw, 250px);
+  line-height: 0.88;
+  letter-spacing: -0.01em;
+  color: rgba(243, 238, 230, 0.10);
+  -webkit-text-stroke: 1.5px rgba(243, 238, 230, 0.55);
   user-select: none;
 }
 
@@ -1007,9 +1045,9 @@ body {
   flex-wrap: wrap;
   gap: 16px;
   border-top: 1px solid var(--line);
-  padding-top: 24px;
+  padding-top: 20px;
   font-size: 14px;
-  color: var(--dim);
+  color: var(--ink);
 }
 
 .landing-root .footer-links {
