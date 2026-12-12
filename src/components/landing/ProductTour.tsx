@@ -81,7 +81,12 @@ export function ProductTour() {
     decision === "none" ? "ap" : decision === "ok" ? "ap ok" : "ap bad";
 
   return (
-    <section id="story" ref={sectionRef} aria-label="Product tour">
+    <section
+      id="story"
+      data-scene="story"
+      ref={sectionRef}
+      aria-label="Product tour"
+    >
       <div className="stage">
         <div>
           <div className="chap" aria-live="polite">

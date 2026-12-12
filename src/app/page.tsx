@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { auth } from "@/auth";
 import { signInWithGoogle } from "@/lib/auth-actions";
-import { AsciiBackground } from "@/components/landing/AsciiBackground";
+import { ShaderBackground } from "@/components/landing/ShaderBackground";
 import { LiveClock } from "@/components/landing/LiveClock";
 import { ProductTour } from "@/components/landing/ProductTour";
 import { CodeCard } from "@/components/landing/CodeCard";
@@ -56,7 +56,7 @@ export default async function HomePage() {
         Skip to the product tour
       </a>
 
-      <AsciiBackground />
+      <ShaderBackground />
 
       <nav aria-label="Main">
         <b>AgentAudit</b>
@@ -68,7 +68,7 @@ export default async function HomePage() {
 
       <LiveClock />
 
-      <header className="hero">
+      <header className="hero" data-scene="hero">
         <div>
           <h1>
             See what your AI agents do.
@@ -108,7 +108,12 @@ export default async function HomePage() {
           </div>
         </section>
 
-        <section className="pad" id="features" aria-labelledby="ft">
+        <section
+          className="pad"
+          id="features"
+          data-scene="aurora"
+          aria-labelledby="ft"
+        >
           <h2 className="big" id="ft">
             Everything an agent does,
             <br />
@@ -117,7 +122,7 @@ export default async function HomePage() {
           <BentoSpotlight />
         </section>
 
-        <section id="cta" aria-labelledby="ct">
+        <section id="cta" data-scene="sunrise" aria-labelledby="ct">
           <div>
             <h2 className="big" id="ct">
               Agents are getting more autonomous. Oversight should too.
