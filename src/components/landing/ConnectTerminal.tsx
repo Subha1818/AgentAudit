@@ -10,7 +10,7 @@ const CODE_TEXT = [
   'await run.end("success");',
 ].join("\n");
 
-export function CodeCard() {
+export function ConnectTerminal() {
   const codeRef = useRef<HTMLPreElement | null>(null);
   const [go, setGo] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -28,7 +28,7 @@ export function CodeCard() {
           }
         }
       },
-      { threshold: 0.4 }
+      { threshold: 0.3 }
     );
 
     io.observe(el);
@@ -58,16 +58,16 @@ export function CodeCard() {
         <span style={{ ["--d" as string]: "0s" }}>
           <u>import</u> {`{ AgentAudit }`} <u>from</u> &quot;@agentaudit/sdk&quot;;
         </span>
-        <span style={{ ["--d" as string]: ".3s" }}>
+        <span style={{ ["--d" as string]: ".25s" }}>
           const audit = new AgentAudit({`{ apiKey, agentName: "support-bot" }`});
         </span>
-        <span style={{ ["--d" as string]: ".6s" }}>
+        <span style={{ ["--d" as string]: ".5s" }}>
           const run = audit.startRun({`{ goal }`});
         </span>
-        <span style={{ ["--d" as string]: ".9s" }}>
+        <span style={{ ["--d" as string]: ".75s" }}>
           await run.<em>tool</em>(&quot;send_email&quot;, args, () =&gt; sendEmail(args));
         </span>
-        <span style={{ ["--d" as string]: "1.2s" }}>
+        <span style={{ ["--d" as string]: "1s" }}>
           await run.end(&quot;success&quot;);
         </span>
       </pre>

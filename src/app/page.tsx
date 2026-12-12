@@ -3,46 +3,58 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { signInWithGoogle } from "@/lib/auth-actions";
 import { ShaderBackground } from "@/components/landing/ShaderBackground";
+import { LandingNav } from "@/components/landing/LandingNav";
 import { LiveClock } from "@/components/landing/LiveClock";
 import { ProductTour } from "@/components/landing/ProductTour";
-import { CodeCard } from "@/components/landing/CodeCard";
-import { BentoSpotlight } from "@/components/landing/BentoSpotlight";
+import { ConnectTerminal } from "@/components/landing/ConnectTerminal";
+import {
+  ReplayScrubberFragment,
+  SpendBarsFragment,
+} from "@/components/landing/ShownFragments";
+import { FaqAccordion } from "@/components/landing/FaqAccordion";
 import "./landing.css";
 
 export const metadata: Metadata = {
-  title: "AgentAudit: see what your AI agents do",
+  title: "AgentAudit: see what your agents do",
   description:
     "Observability, security and human approval for AI agents. Trace every tool call, catch dangerous ones, and stop them before they run.",
   openGraph: {
     type: "website",
-    title: "AgentAudit: see what your AI agents do",
+    title: "AgentAudit: see what your agents do",
     description:
       "Observability, security and human approval for AI agents. Trace every tool call, catch dangerous ones, and stop them before they run.",
     siteName: "AgentAudit",
   },
   twitter: {
     card: "summary_large_image",
-    title: "AgentAudit: see what your AI agents do",
+    title: "AgentAudit: see what your agents do",
     description:
       "Observability, security and human approval for AI agents. Trace every tool call, catch dangerous ones, and stop them before they run.",
   },
 };
 
-function AuthActionButton({ isSignedIn }: { isSignedIn: boolean }) {
+function HeroActions({ isSignedIn }: { isSignedIn: boolean }) {
   if (isSignedIn) {
     return (
-      <Link className="btn" href="/dashboard">
-        Open dashboard
-      </Link>
+      <div className="row">
+        <Link className="btn" href="/dashboard">
+          Open dashboard
+        </Link>
+      </div>
     );
   }
 
   return (
-    <form action={signInWithGoogle} style={{ display: "inline" }}>
-      <button type="submit" className="btn">
-        Sign in with Google
-      </button>
-    </form>
+    <div className="row">
+      <form action={signInWithGoogle} style={{ display: "inline" }}>
+        <button type="submit" className="btn">
+          Sign in with Google
+        </button>
+      </form>
+      <Link className="btn ghost" href="/dashboard" prefetch={false}>
+        Dashboard
+      </Link>
+    </div>
   );
 }
 
@@ -58,96 +70,240 @@ export default async function HomePage() {
 
       <ShaderBackground />
 
-      <nav aria-label="Main">
-        <b>AgentAudit</b>
-        <a href="#story">How it works</a>
-        <a href="#features">Features</a>
-        <a href="#cta">Limits</a>
-        <AuthActionButton isSignedIn={isSignedIn} />
-      </nav>
+      <LandingNav isSignedIn={isSignedIn} signInAction={signInWithGoogle} />
 
       <LiveClock />
 
-      <header className="hero" data-scene="hero">
-        <div>
-          <h1>
-            See what your AI agents do.
-            <span>Stop them when they shouldn&apos;t.</span>
-          </h1>
-          <p>
-            AgentAudit records every model call and tool call your agents make,
-            flags the dangerous ones, and holds sensitive actions until a human
-            says yes.
-          </p>
-          <div className="row">
-            <AuthActionButton isSignedIn={isSignedIn} />
-            <a className="btn ghost" href="#story">
-              Watch an attack get stopped
-            </a>
-          </div>
-          <p className="hint">Works with any agent. TypeScript SDK today.</p>
+      {/* 1. Hero */}
+      <header className="hero" data-scene="0">
+        <div className="hero-inner" data-calm="true">
+          <h1>See what your agents do.</h1>
+          <HeroActions isSignedIn={isSignedIn} />
         </div>
       </header>
 
       <main>
-        <ProductTour />
-
-        <section className="pad" aria-labelledby="sdk">
-          <div className="cols">
-            <div>
-              <h2 className="big" id="sdk">
-                Wrap your tools. Keep your framework.
-              </h2>
-              <p>
-                Three calls instrument an agent. There is nothing to rewrite,
-                and it does not care whether you use LangChain, a custom loop
-                or something else.
-              </p>
-            </div>
-            <CodeCard />
+        {/* 2. Statement */}
+        <section
+          className="statement"
+          data-scene="0.8"
+          aria-label="Problem statement"
+        >
+          <div data-calm="true">
+            <h2>
+              Agents now send emails, run code and change data.
+              <span>Almost nobody watches.</span>
+            </h2>
           </div>
         </section>
 
+        {/* 3. Product tour (Observe 1-2, Detect 2-3, Control 3-3.6) */}
+        <ProductTour />
+
+        {/* 4. Connect */}
         <section
           className="pad"
-          id="features"
-          data-scene="aurora"
-          aria-labelledby="ft"
+          data-scene="3.9"
+          aria-labelledby="connect-heading"
         >
-          <h2 className="big" id="ft">
-            Everything an agent does,
-            <br />
-            on one screen you can trust.
-          </h2>
-          <BentoSpotlight />
+          <div className="container connect-grid">
+            <div data-calm="true">
+              <h2 className="big" id="connect-heading">
+                Three lines to connect.
+              </h2>
+              <div className="connect-steps">
+                <div>
+                  <span>1.</span>Install the SDK
+                </div>
+                <div>
+                  <span>2.</span>Wrap your tools
+                </div>
+                <div>
+                  <span>3.</span>Watch the runs
+                </div>
+              </div>
+            </div>
+            <ConnectTerminal />
+          </div>
         </section>
 
-        <section id="cta" data-scene="sunrise" aria-labelledby="ct">
-          <div>
-            <h2 className="big" id="ct">
-              Agents are getting more autonomous. Oversight should too.
-            </h2>
-            <p>
-              AgentAudit controls agents that use its SDK. An agent that
-              bypasses the SDK cannot be intercepted, so gateway-level
-              enforcement is next on the roadmap.
-            </p>
-            <div className="row">
-              <AuthActionButton isSignedIn={isSignedIn} />
-              <a
-                className="btn ghost"
-                href="https://github.com/Subha1818/AgentAudit"
-              >
-                View the code
-              </a>
+        {/* 5. Shown, not told */}
+        <section
+          className="pad"
+          data-scene="4.2"
+          aria-label="Product capabilities"
+        >
+          <div className="container shown-list">
+            <div className="shown-row">
+              <div className="shown-copy" data-calm="true">
+                <h2 className="big">Know what it costs.</h2>
+                <p>
+                  Track USD spend by model and agent, and separate productive
+                  runs from wasted spend on failed or blocked ones.
+                </p>
+              </div>
+              <SpendBarsFragment />
             </div>
+
+            <div className="shown-row alt">
+              <div className="shown-copy" data-calm="true">
+                <h2 className="big">Understand every incident.</h2>
+                <p>
+                  System-verified outcome facts anchor every AI root-cause
+                  summary so blocked attacks are never reported as leaks.
+                </p>
+              </div>
+              <div className="frag" aria-label="Incident outcome summary">
+                <div className="outcome-strip">
+                  Contained: send_email was denied by a reviewer. No data left
+                  the system.
+                </div>
+                <p className="analysis-lines">
+                  Prompt injection in read_file output at step #2 triggered a
+                  credential read, then send_email was blocked before execution.
+                </p>
+              </div>
+            </div>
+
+            <div className="shown-row">
+              <div className="shown-copy" data-calm="true">
+                <h2 className="big">Replay any run.</h2>
+                <p>
+                  Scrub through every LLM call and tool execution with running
+                  totals and automatic pauses on flagged steps.
+                </p>
+              </div>
+              <ReplayScrubberFragment />
+            </div>
+          </div>
+        </section>
+
+        {/* 6. Trust */}
+        <section
+          className="pad"
+          data-scene="4.5"
+          aria-labelledby="trust-heading"
+        >
+          <div className="container" data-calm="true">
+            <h2 className="big" id="trust-heading">
+              What it protects. What it doesn&apos;t.
+            </h2>
+            <div className="trust-cols">
+              <div className="trust-col">
+                <h3>Protects</h3>
+                <ul>
+                  <li>Secrets masked before storage</li>
+                  <li>Projects isolated from each other</li>
+                  <li>Sensitive actions held for approval</li>
+                  <li>Rate limits on the API</li>
+                </ul>
+              </div>
+              <div className="trust-col doesnt">
+                <h3>Doesn&apos;t</h3>
+                <ul>
+                  <li>Agents that bypass the SDK</li>
+                  <li>
+                    Anything if you choose fail-open and AgentAudit is down
+                  </li>
+                  <li>Rule-based detection can be evaded</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 7. Roadmap */}
+        <section
+          className="pad"
+          data-scene="4.8"
+          aria-labelledby="roadmap-heading"
+        >
+          <div className="container" data-calm="true">
+            <h2 className="big" id="roadmap-heading">
+              Today and next.
+            </h2>
+            <div className="roadmap-track">
+              <div className="roadmap-col">
+                <span className="roadmap-dot" aria-hidden="true" />
+                <h3>Today</h3>
+                <p>
+                  Ingestion API, TypeScript SDK, detection engine, approval
+                  gate, kill switch, AI investigator, replay.
+                </p>
+              </div>
+              <div className="roadmap-col next">
+                <span className="roadmap-dot" aria-hidden="true" />
+                <h3>Next</h3>
+                <p>
+                  Python SDK, LangChain adapter, gateway-level enforcement, team
+                  workspaces.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 8. Closing (Aurora) */}
+        <section id="cta" data-scene="5.0" aria-labelledby="closing-heading">
+          <div data-calm="true">
+            <h2 id="closing-heading">Let them run. Stay in control.</h2>
+            <HeroActions isSignedIn={isSignedIn} />
+            <a
+              className="view-code"
+              href="https://github.com/Subha1818/AgentAudit"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              View the code
+            </a>
+          </div>
+        </section>
+
+        {/* 9. FAQ */}
+        <section
+          className="pad"
+          id="faq"
+          data-scene="5.5"
+          aria-labelledby="faq-heading"
+        >
+          <div className="container" data-calm="true">
+            <h2 className="big" id="faq-heading">
+              Questions.
+            </h2>
+            <FaqAccordion />
           </div>
         </section>
       </main>
 
-      <footer>
-        <span>Built by Team PARALLAX</span>
-        <span>Emerging Technology</span>
+      {/* 10. Footer (First light) */}
+      <footer data-scene="6.0">
+        <div className="footer-wordmark" aria-hidden="true">
+          AgentAudit
+        </div>
+        <div className="footer-meta" data-calm="true">
+          <div>
+            <span>Built by Team PARALLAX</span>
+            {" · "}
+            <span>Emerging Technology</span>
+          </div>
+          <div className="footer-links">
+            <a
+              href="https://github.com/Subha1818/AgentAudit"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub
+            </a>
+            {isSignedIn ? (
+              <Link href="/dashboard">Dashboard</Link>
+            ) : (
+              <form action={signInWithGoogle} style={{ display: "inline" }}>
+                <button type="submit">Sign in</button>
+              </form>
+            )}
+            <a href="#faq">FAQ</a>
+          </div>
+        </div>
       </footer>
     </div>
   );

@@ -26,7 +26,8 @@ export function ProductTour() {
       const r = sec.getBoundingClientRect();
       const p = Math.max(0, Math.min(1, -r.top / Math.max(1, r.height - H)));
       const s = p < 0.34 ? 0 : p < 0.67 ? 1 : 2;
-      const n = rm || s > 0 ? 6 : Math.min(6, 1 + Math.floor((p / 0.34) * 6));
+      const n =
+        rm || s > 0 ? 6 : Math.min(6, 1 + Math.floor((p / 0.34) * 6));
 
       setStep(s);
       setVisibleRows(n);
@@ -83,15 +84,16 @@ export function ProductTour() {
   return (
     <section
       id="story"
-      data-scene="story"
+      data-scene="1"
+      data-scene-end="3.6"
       ref={sectionRef}
       aria-label="Product tour"
     >
       <div className="stage">
-        <div>
+        <div data-calm="true">
           <div className="chap" aria-live="polite">
             <div className={step === 0 ? "on" : undefined}>
-              <h2>Every step, as it happens.</h2>
+              <h2>Every step, in order.</h2>
               <p>
                 Each model call and tool call streams into one trace with
                 tokens, cost and timing. Secrets are masked before anything is
@@ -99,7 +101,7 @@ export function ProductTour() {
               </p>
             </div>
             <div className={step === 1 ? "on" : undefined}>
-              <h2>Rules catch what matters.</h2>
+              <h2>Danger gets flagged.</h2>
               <p>
                 Loops, cost spikes, secret files and hidden instructions in tool
                 output are flagged on the spot. A sensitive read followed by an
@@ -107,7 +109,7 @@ export function ProductTour() {
               </p>
             </div>
             <div className={step === 2 ? "on" : undefined}>
-              <h2>A human decides.</h2>
+              <h2>You say yes or no.</h2>
               <p>
                 Sensitive actions wait for approval. Try it: deny the email this
                 hijacked agent just tried to send, then approve it on the next
@@ -217,11 +219,7 @@ export function ProductTour() {
                     <span>
                       <small className="k">pending</small>
                       <i
-                        className={
-                          decision === "ok"
-                            ? "rk gr"
-                            : "rk rd"
-                        }
+                        className={decision === "ok" ? "rk gr" : "rk rd"}
                         id="c6"
                       >
                         {decision === "ok"
@@ -240,12 +238,12 @@ export function ProductTour() {
                 </div>
 
                 <div className={apClass} id="ap">
-                  <h4>
+                  <div className="ap-head">
                     <span>send_email</span>
                     <span className="rk rd" style={{ display: "inline-block" }}>
                       risk 95
                     </span>
-                  </h4>
+                  </div>
                   <p>
                     Run accessed sensitive data and encountered prompt
                     injection, and is now attempting outbound action send_email.

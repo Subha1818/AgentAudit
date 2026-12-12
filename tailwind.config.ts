@@ -10,12 +10,23 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["var(--font-inter)", "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: [
+          "var(--font-hanken-grotesk)",
+          "ui-sans-serif",
+          "system-ui",
+          "sans-serif",
+        ],
+        serif: [
+          "var(--font-instrument-serif)",
+          "ui-serif",
+          "Georgia",
+          "serif",
+        ],
         mono: [
-          "var(--font-jetbrains-mono)",
           "ui-monospace",
           "SFMono-Regular",
           "Menlo",
+          "Consolas",
           "monospace",
         ],
       },
