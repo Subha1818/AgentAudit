@@ -65,7 +65,7 @@ export default function OpenGraphImage() {
               maxWidth: "960px",
             }}
           >
-            <span>See what your AI agents do. Understand why.</span>
+            <span>See what your agents do.</span>
             <span style={{ color: "#00E5A0" }}>
               Stop them when they shouldn&apos;t.
             </span>

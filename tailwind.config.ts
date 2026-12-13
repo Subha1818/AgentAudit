@@ -16,11 +16,11 @@ export default {
           "system-ui",
           "sans-serif",
         ],
-        serif: [
-          "var(--font-instrument-serif)",
-          "ui-serif",
-          "Georgia",
-          "serif",
+        display: [
+          "var(--font-inter-tight)",
+          "ui-sans-serif",
+          "system-ui",
+          "sans-serif",
         ],
         mono: [
           "ui-monospace",

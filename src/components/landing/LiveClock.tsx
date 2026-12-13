@@ -79,8 +79,10 @@ export function LiveClock() {
     };
   }, []);
 
+  const isDev = process.env.NODE_ENV === "development";
+
   return (
-    <div className="pill" aria-hidden="true">
+    <div className={isDev ? "pill dev-offset" : "pill"} aria-hidden="true">
       <i />
       <span suppressHydrationWarning>
         {timeStr ? `${sceneName} · ${timeStr}` : "Night watch"}

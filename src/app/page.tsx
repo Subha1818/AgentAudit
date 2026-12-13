@@ -47,11 +47,29 @@ export const metadata: Metadata = {
   },
 };
 
-function HeroActions({ isSignedIn }: { isSignedIn: boolean }) {
+function HeroPrimaryButton({ isSignedIn }: { isSignedIn: boolean }) {
+  if (isSignedIn) {
+    return (
+      <Link className="btn hero-cta" href="/dashboard">
+        Open dashboard
+      </Link>
+    );
+  }
+
+  return (
+    <form action={signInWithGoogle} style={{ display: "inline" }}>
+      <button type="submit" className="btn hero-cta">
+        Sign in with Google
+      </button>
+    </form>
+  );
+}
+
+function ClosingActions({ isSignedIn }: { isSignedIn: boolean }) {
   if (isSignedIn) {
     return (
       <div className="row">
-        <Link className="btn" href="/dashboard">
+        <Link className="btn hero-cta" href="/dashboard">
           Open dashboard
         </Link>
       </div>
@@ -61,11 +79,11 @@ function HeroActions({ isSignedIn }: { isSignedIn: boolean }) {
   return (
     <div className="row">
       <form action={signInWithGoogle} style={{ display: "inline" }}>
-        <button type="submit" className="btn">
+        <button type="submit" className="btn hero-cta">
           Sign in with Google
         </button>
       </form>
-      <Link className="btn ghost" href="/dashboard" prefetch={false}>
+      <Link className="btn ghost hero-cta" href="/dashboard" prefetch={false}>
         Dashboard
       </Link>
     </div>
@@ -88,11 +106,14 @@ export default async function HomePage() {
 
       <LiveClock />
 
-      {/* 1. Hero */}
+      {/* 1. Hero (only 3 things: wordmark, sub-line, 1 cream pill button) */}
       <header className="hero" data-scene="0">
-        <div className="hero-inner" data-calm="true">
-          <h1>See what your agents do.</h1>
-          <HeroActions isSignedIn={isSignedIn} />
+        <div className="hero-inner">
+          <h1 className="hero-wordmark" data-hero-wordmark>
+            AgentAudit
+          </h1>
+          <p className="hero-sub">See what your agents do.</p>
+          <HeroPrimaryButton isSignedIn={isSignedIn} />
         </div>
       </header>
 
@@ -103,7 +124,7 @@ export default async function HomePage() {
           data-scene="0.8"
           aria-label="Problem statement"
         >
-          <div data-calm="true">
+          <div>
             <h2>
               Agents now send emails, run code and change data.
               <span>Almost nobody watches.</span>
@@ -121,7 +142,7 @@ export default async function HomePage() {
           aria-labelledby="connect-heading"
         >
           <div className="container connect-grid">
-            <div data-calm="true">
+            <div>
               <h2 className="big" id="connect-heading">
                 Three lines to connect.
               </h2>
@@ -149,7 +170,7 @@ export default async function HomePage() {
         >
           <div className="container shown-list">
             <div className="shown-row">
-              <div className="shown-copy" data-calm="true">
+              <div className="shown-copy">
                 <h2 className="big">Know what it costs.</h2>
                 <p>
                   Track USD spend by model and agent, and separate productive
@@ -160,7 +181,7 @@ export default async function HomePage() {
             </div>
 
             <div className="shown-row alt">
-              <div className="shown-copy" data-calm="true">
+              <div className="shown-copy">
                 <h2 className="big">Understand every incident.</h2>
                 <p>
                   System-verified outcome facts anchor every AI root-cause
@@ -180,7 +201,7 @@ export default async function HomePage() {
             </div>
 
             <div className="shown-row">
-              <div className="shown-copy" data-calm="true">
+              <div className="shown-copy">
                 <h2 className="big">Replay any run.</h2>
                 <p>
                   Scrub through every LLM call and tool execution with running
@@ -198,7 +219,7 @@ export default async function HomePage() {
           data-scene="4.5"
           aria-labelledby="trust-heading"
         >
-          <div className="container" data-calm="true">
+          <div className="container">
             <h2 className="big" id="trust-heading">
               What it protects. What it doesn&apos;t.
             </h2>
@@ -232,7 +253,7 @@ export default async function HomePage() {
           data-scene="4.8"
           aria-labelledby="roadmap-heading"
         >
-          <div className="container" data-calm="true">
+          <div className="container">
             <h2 className="big" id="roadmap-heading">
               Today and next.
             </h2>
@@ -259,9 +280,9 @@ export default async function HomePage() {
 
         {/* 8. Closing (Aurora) */}
         <section id="cta" data-scene="5.0" aria-labelledby="closing-heading">
-          <div data-calm="true">
+          <div>
             <h2 id="closing-heading">Let them run. Stay in control.</h2>
-            <HeroActions isSignedIn={isSignedIn} />
+            <ClosingActions isSignedIn={isSignedIn} />
             <a
               className="view-code"
               href="https://github.com/Subha1818/AgentAudit"
@@ -280,7 +301,7 @@ export default async function HomePage() {
           data-scene="5.5"
           aria-labelledby="faq-heading"
         >
-          <div className="container" data-calm="true">
+          <div className="container">
             <h2 className="big" id="faq-heading">
               Questions.
             </h2>
@@ -291,7 +312,7 @@ export default async function HomePage() {
 
       {/* 10. Footer (First light) */}
       <footer data-scene="6.0">
-        <div className="footer-meta" data-calm="true">
+        <div className="footer-meta">
           <div>
             <span>Built by Team PARALLAX</span>
             {" · "}
@@ -315,7 +336,11 @@ export default async function HomePage() {
             <a href="#faq">Questions</a>
           </div>
         </div>
-        <div className="footer-wordmark" aria-hidden="true">
+        <div
+          className="footer-wordmark"
+          data-text="AgentAudit"
+          aria-hidden="true"
+        >
           AgentAudit
         </div>
       </footer>

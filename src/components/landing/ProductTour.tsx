@@ -91,7 +91,7 @@ export function ProductTour() {
       aria-label="Product tour"
     >
       <div className="stage">
-        <div data-calm="true">
+        <div>
           <div className="chap" aria-live="polite">
             <div className={step === 0 ? "on" : undefined}>
               <h2>Every step, in order.</h2>
